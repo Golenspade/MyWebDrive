@@ -293,10 +293,10 @@ else
   docker build --file "$ROOT_DIR/services/email-provider/Dockerfile" --tag "$EMAIL_PROVIDER_IMAGE" "$ROOT_DIR"
   docker build --file "$ROOT_DIR/services/storage/Dockerfile" --tag "$STORAGE_IMAGE" "$ROOT_DIR"
   if [[ $(docker info --format '{{.OperatingSystem}}') == 'Docker Desktop' ]]; then
-    sed '1{/^# syntax=/d;}' "$ROOT_DIR/frontend/cruip-landing/Dockerfile" >"$TEMP_DIR/web.Dockerfile"
+    sed '1{/^# syntax=/d;}' "$ROOT_DIR/frontend/web/Dockerfile" >"$TEMP_DIR/web.Dockerfile"
     docker build --file "$TEMP_DIR/web.Dockerfile" --tag "$WEB_IMAGE" "$ROOT_DIR"
   else
-    docker build --file "$ROOT_DIR/frontend/cruip-landing/Dockerfile" --tag "$WEB_IMAGE" "$ROOT_DIR"
+    docker build --file "$ROOT_DIR/frontend/web/Dockerfile" --tag "$WEB_IMAGE" "$ROOT_DIR"
   fi
   docker build --file "$ROOT_DIR/infrastructure/alicloud/prometheus/Dockerfile" --tag "$PROMETHEUS_IMAGE" "$ROOT_DIR/infrastructure/alicloud/prometheus"
   if [[ $(docker info --format '{{.OperatingSystem}}') == 'Docker Desktop' ]]; then
@@ -488,6 +488,29 @@ compose up -d --wait --no-deps prometheus
 smoke_wait_for_exact_availability available 60 1 fetch_system_dashboard "$TEMP_DIR/system-recovered.json" || \
   fail 'System Health did not recover to available'
 
+# Browser upload/download/share flows add download facts after the API baseline of 3.
+# Wait until that projection stops changing, then keep the worker-stop checks relative to it.
+baseline_downloads=''
+stable_download_reads=0
+for _ in $(seq 1 60); do
+  request 200 "$TEMP_DIR/business-before-worker-stop.json" -H "Authorization: Bearer $ACCESS" "$BASE_URL/api/v1/admin/dashboard/business?range=today"
+  current_downloads=$(json_get "$TEMP_DIR/business-before-worker-stop.json" activity.downloads.count)
+  [[ "$current_downloads" =~ ^[0-9]+$ ]] || fail 'download projection count is invalid'
+  if [[ "$current_downloads" == "$baseline_downloads" ]]; then
+    stable_download_reads=$((stable_download_reads + 1))
+  else
+    baseline_downloads=$current_downloads
+    stable_download_reads=1
+  fi
+  if [[ "$stable_download_reads" -ge 3 && "$baseline_downloads" -ge 3 ]]; then
+    break
+  fi
+  sleep 1
+done
+[[ "$stable_download_reads" -ge 3 && "$baseline_downloads" -ge 3 ]] || \
+  fail 'Business Analytics downloads did not settle before Analytics Worker stop'
+expected_drained_downloads=$((baseline_downloads + 1))
+
 compose stop analytics-worker
 request 200 "$TEMP_DIR/private-ticket-pending.json" -H "Authorization: Bearer $ACCESS" -H 'Content-Type: application/json' --data '{}' "$BASE_URL/api/v1/files/$FILE_ID/download-ticket"
 PENDING_OBJECT=$(json_get "$TEMP_DIR/private-ticket-pending.json" objectKey)
@@ -496,12 +519,12 @@ request 200 "$TEMP_DIR/private-download-pending.bin" -H "Authorization: Bearer $
 cmp "$TEMP_DIR/payload.bin" "$TEMP_DIR/private-download-pending.bin" >/dev/null || fail 'pending analytics download bytes mismatch'
 sleep 2
 request 200 "$TEMP_DIR/business-worker-stopped.json" -H "Authorization: Bearer $ACCESS" "$BASE_URL/api/v1/admin/dashboard/business?range=today"
-[[ $(json_get "$TEMP_DIR/business-worker-stopped.json" activity.downloads.count) == 3 ]] || fail 'stopped Analytics Worker changed projections'
+[[ $(json_get "$TEMP_DIR/business-worker-stopped.json" activity.downloads.count) == "$baseline_downloads" ]] || fail 'stopped Analytics Worker changed projections'
 compose up -d --wait --no-deps analytics-worker
 worker_drained=0
 for _ in $(seq 1 60); do
   request 200 "$TEMP_DIR/business-worker-drained.json" -H "Authorization: Bearer $ACCESS" "$BASE_URL/api/v1/admin/dashboard/business?range=today"
-  if [[ $(json_get "$TEMP_DIR/business-worker-drained.json" activity.downloads.count) == 4 ]]; then worker_drained=1; break; fi
+  if [[ $(json_get "$TEMP_DIR/business-worker-drained.json" activity.downloads.count) == "$expected_drained_downloads" ]]; then worker_drained=1; break; fi
   sleep 1
 done
 [[ "$worker_drained" == 1 ]] || fail 'Analytics Worker did not drain pending completion'
@@ -509,7 +532,7 @@ compose restart analytics-worker >/dev/null
 compose up -d --wait --no-deps analytics-worker
 sleep 2
 request 200 "$TEMP_DIR/business-worker-replayed.json" -H "Authorization: Bearer $ACCESS" "$BASE_URL/api/v1/admin/dashboard/business?range=today"
-[[ $(json_get "$TEMP_DIR/business-worker-replayed.json" activity.downloads.count) == 4 ]] || fail 'Analytics Worker replay double-counted completion'
+[[ $(json_get "$TEMP_DIR/business-worker-replayed.json" activity.downloads.count) == "$expected_drained_downloads" ]] || fail 'Analytics Worker replay double-counted completion'
 
 compose exec -T postgres psql -U mywebdrive -d mywebdrive_core -v ON_ERROR_STOP=1 -c \
   'UPDATE "AnalyticsCoverage" SET "startedAt" = (date_trunc('\''day'\'', NOW() AT TIME ZONE '\''Asia/Shanghai'\'') AT TIME ZONE '\''Asia/Shanghai'\''), "complete" = TRUE, "gapStartedAt" = NULL;' >/dev/null

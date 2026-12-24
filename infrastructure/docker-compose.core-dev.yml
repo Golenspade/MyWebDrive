@@ -68,12 +68,12 @@ services:
     image: mywebdrive-core-dev-web:local
     build:
       context: ../..
-      dockerfile: frontend/cruip-landing/Dockerfile
+      dockerfile: frontend/web/Dockerfile
 
   nginx:
     image: mywebdrive-core-dev-nginx:local
     build:
-      context: .
-      dockerfile: nginx/Dockerfile
+      context: nginx
+      dockerfile: Dockerfile
     ports: !override
       - "127.0.0.1:8080:8080"

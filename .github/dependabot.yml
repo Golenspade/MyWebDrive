@@ -24,9 +24,9 @@ updates:
           - "minor"
           - "patch"
 
-  # Frontend (cruip-landing)
+  # Frontend (web)
   - package-ecosystem: "npm"
-    directory: "/frontend/cruip-landing"
+    directory: "/frontend/web"
     target-branch: "develop"
     schedule:
       interval: "weekly"
@@ -38,12 +38,12 @@ updates:
       - "dependencies"
       - "frontend"
     groups:
-      next-and-react:
+      react-and-vite:
         patterns:
-          - "next"
-          - "next-*"
           - "react"
           - "react-dom"
+          - "react-router"
+          - "vite-plus"
           - "@types/react*"
 
   # GitHub Actions

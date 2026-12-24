@@ -94,18 +94,19 @@ test('root typecheck includes Playwright config, specs, page objects, and fixtur
   assert.match(optionContract, /stylePath:/)
 })
 
-test('active frontend declares its explicit TypeScript ESLint runtime directly', async () => {
-  const eslintConfig = JSON.parse(await read('frontend/.eslintrc.json'))
-  const frontendPackage = JSON.parse(await read('frontend/cruip-landing/package.json'))
+test('active frontend uses the Vite+ toolchain and repository format rules', async () => {
+  const frontendPackage = JSON.parse(await read('frontend/web/package.json'))
+  const viteConfig = await read('frontend/web/vite.config.ts')
 
-  assert.equal(eslintConfig.parser, '@typescript-eslint/parser')
-  assert(eslintConfig.plugins.includes('@typescript-eslint'))
-  assert(eslintConfig.plugins.includes('react-hooks'))
-  assert(eslintConfig.overrides.some((override) =>
-    override.extends?.includes('plugin:@typescript-eslint/recommended')))
-  assert.equal(frontendPackage.devDependencies['@typescript-eslint/eslint-plugin'], '8.47.0')
-  assert.equal(frontendPackage.devDependencies['@typescript-eslint/parser'], '8.47.0')
-  assert.equal(frontendPackage.devDependencies['eslint-plugin-react-hooks'], '7.0.1')
+  assert.equal(frontendPackage.scripts.lint, 'vp lint')
+  assert.equal(frontendPackage.scripts.test, 'vp test')
+  assert.equal(frontendPackage.scripts.build, 'vp build')
+  assert.equal(frontendPackage.devDependencies['vite-plus'], '1.11.1')
+  assert.equal(frontendPackage.engines.node, '^22.18.0 || ^24.11.0 || >=26.0.0')
+  assert.equal(frontendPackage.dependencies['@geist-ui/core'], undefined)
+  assert.equal(frontendPackage.dependencies['@vercel/geistcn'], undefined)
+  assert.match(viteConfig, /singleQuote:\s*true/)
+  assert.match(viteConfig, /semi:\s*false/)
 })
 
 test('release gate persists structured report, cleanup, and entrypoint contracts', async () => {
@@ -224,6 +225,25 @@ test('private download analytics reconciles before the intentional Core outage',
 
   const finalAnalytics = smoke.slice(coreStop)
   assert.match(finalAnalytics, /smoke_wait_for_exact_business_activity 1 "\$SIZE_BYTES" 3/)
+})
+
+test('smoke Analytics Worker stop uses the settled download baseline after browser downloads', async () => {
+  const smoke = await read('scripts/smoke-core-e2e.sh')
+  const recovered = smoke.indexOf("fail 'System Health did not recover to available'")
+  const stopWorker = smoke.indexOf('compose stop analytics-worker', recovered)
+  const unknown = smoke.indexOf("fail 'unknown download did not degrade Dashboard coverage and telemetry'", stopWorker)
+  assert(recovered >= 0 && recovered < stopWorker && stopWorker < unknown)
+
+  const settle = smoke.slice(recovered, stopWorker)
+  assert.match(settle, /business-before-worker-stop\.json/)
+  assert.match(settle, /baseline_downloads=/)
+  assert.match(settle, /Business Analytics downloads did not settle before Analytics Worker stop/)
+
+  const workerChecks = smoke.slice(stopWorker, unknown)
+  assert.match(workerChecks, /activity\.downloads\.count\) == "\$baseline_downloads"/)
+  assert.match(workerChecks, /activity\.downloads\.count\) == "\$expected_drained_downloads"/)
+  assert.doesNotMatch(workerChecks, /activity\.downloads\.count\) == 3 /)
+  assert.doesNotMatch(workerChecks, /activity\.downloads\.count\) == 4 /)
 })
 
 test('failure artifact workflow passes the directory directly to the real package script', async () => {

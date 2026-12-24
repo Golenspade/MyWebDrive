@@ -63,7 +63,7 @@ jobs:
       - name: Setup Node and pnpm
         uses: actions/setup-node@v4
         with:
-          node-version: 20.18.3
+          node-version: 24.18.1
 
       - name: Enable pnpm
         run: |
@@ -88,7 +88,7 @@ jobs:
           docker build --label "$source_label" --file services/core-api/Dockerfile --tag mywebdrive-core-api:ci .
           docker build --label "$source_label" --file services/email-provider/Dockerfile --tag mywebdrive-email-provider:ci .
           docker build --label "$source_label" --file services/storage/Dockerfile --tag mywebdrive-storage:ci .
-          docker build --label "$source_label" --file frontend/cruip-landing/Dockerfile --tag mywebdrive-web:ci .
+          docker build --label "$source_label" --file frontend/web/Dockerfile --tag mywebdrive-web:ci .
           docker build --label "$source_label" --provenance=false --file infrastructure/alicloud/nginx/Dockerfile --tag mywebdrive-nginx:ci infrastructure/alicloud/nginx
           docker build --label "$source_label" --file infrastructure/alicloud/prometheus/Dockerfile --tag mywebdrive-prometheus:ci infrastructure/alicloud/prometheus
 

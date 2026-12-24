@@ -37,18 +37,18 @@ expect_rejected() {
 
 clean_repo=$(new_repo clean)
 track "$clean_repo" src/index.ts
-track "$clean_repo" frontend/cruip-landing/pnpm-lock.yaml
+track "$clean_repo" frontend/web/pnpm-lock.yaml
 VERIFY_TRACKED_ARTIFACTS_ROOT="$clean_repo" bash "$VERIFIER"
 
 expect_rejected dist packages/common/dist/index.js
-expect_rejected next frontend/cruip-landing/.next/server/app.js
+expect_rejected next frontend/web/.next/server/app.js
 expect_rejected tsbuildinfo packages/common/tsconfig.tsbuildinfo
 expect_rejected prisma-client services/core-api/prisma/client/index.js
 expect_rejected prisma-dot-client services/core-api/.prisma/client/index.js
 expect_rejected prisma-native services/core-api/prisma/query_engine-windows.dll.node
 expect_rejected prisma-native-extensionless services/core-api/prisma/schema-engine-darwin-arm64
 expect_rejected pid logs/core-api.pid
-expect_rejected frontend-package-lock frontend/cruip-landing/package-lock.json
+expect_rejected frontend-package-lock frontend/web/package-lock.json
 
 broken_index_repo=$(new_repo broken-index)
 track "$broken_index_repo" src/index.ts

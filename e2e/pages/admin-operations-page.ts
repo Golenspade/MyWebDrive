@@ -32,7 +32,7 @@ export class AdminOperationsPage {
 
   async openNotifications() {
     await this.page.goto('/admin/notifications')
-    await expect(this.page.getByRole('heading', { level: 2, name: '通知中心' })).toBeVisible()
+    await expect(this.page.getByRole('heading', { level: 1, name: '通知中心' })).toBeVisible()
     await expect(this.page.getByText('Request failed')).toHaveCount(0)
     await expect(this.page.getByText(/共\s*0\s*条/)).toBeVisible()
     await expect.poll(() => this.responses.get('/api/v1/admin/notifications')?.status()).toBe(200)

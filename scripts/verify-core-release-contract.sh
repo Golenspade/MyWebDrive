@@ -29,7 +29,7 @@ reject_pattern() {
   if grep -Eiq -- "$pattern" "$file"; then fail "$message"; fi
 }
 
-for file in "$COMPOSE_FILE" "$DEPLOY_SCRIPT" "$ROLLBACK_SCRIPT" "$CI_FILE" "$PACKAGE_FILE" "$MAKEFILE" "$LEGACY_TEST_SCRIPT" "$ROOT_DIR/services/core-api/Dockerfile" "$ROOT_DIR/services/email-provider/Dockerfile" "$ROOT_DIR/services/storage/Dockerfile" "$ROOT_DIR/frontend/cruip-landing/Dockerfile" "$ROOT_DIR/infrastructure/alicloud/nginx/Dockerfile" "$ROOT_DIR/infrastructure/alicloud/nginx/nginx.conf" "$ROOT_DIR/infrastructure/alicloud/prometheus/Dockerfile" "$ROOT_DIR/infrastructure/alicloud/prometheus/prometheus.yml"; do
+for file in "$COMPOSE_FILE" "$DEPLOY_SCRIPT" "$ROLLBACK_SCRIPT" "$CI_FILE" "$PACKAGE_FILE" "$MAKEFILE" "$LEGACY_TEST_SCRIPT" "$ROOT_DIR/services/core-api/Dockerfile" "$ROOT_DIR/services/email-provider/Dockerfile" "$ROOT_DIR/services/storage/Dockerfile" "$ROOT_DIR/frontend/web/Dockerfile" "$ROOT_DIR/infrastructure/alicloud/nginx/Dockerfile" "$ROOT_DIR/infrastructure/alicloud/nginx/nginx.conf" "$ROOT_DIR/infrastructure/alicloud/prometheus/Dockerfile" "$ROOT_DIR/infrastructure/alicloud/prometheus/prometheus.yml"; do
   require_file "$file"
 done
 
@@ -157,7 +157,7 @@ require_pattern 'exec .*deploy\.sh.*--manifest' "$ROLLBACK_SCRIPT" 'rollback.sh 
 reject_pattern '\|[[:space:]]*node[[:space:]]+-e|^[[:space:]]*node[[:space:]]+-e' "$DEPLOY_SCRIPT" 'deploy.sh must not require Node.js on the production host'
 
 reject_pattern '\|\|[[:space:]]*true|--no-frozen-lockfile|SQLite|sqlite|services/(auth|user|metadata|sharing)|api-gateway' "$CI_FILE" 'CI contains a best-effort, mutable install, SQLite, or split-control-plane path'
-for pattern in '--frozen-lockfile' 'postgres:' 'redis:' 'pnpm run quality' 'playwright install --with-deps chromium' 'SMOKE_REUSE_IMAGES:[[:space:]]*"1"' 'SMOKE_BROWSER_GATE:[[:space:]]*"1"' 'smoke-core-e2e\.sh' 'docker build.*services/core-api/Dockerfile' 'docker build.*services/email-provider/Dockerfile' 'docker build.*services/storage/Dockerfile' 'docker build.*frontend/cruip-landing/Dockerfile' 'docker build.*infrastructure/alicloud/nginx/Dockerfile' 'docker build.*infrastructure/alicloud/prometheus/Dockerfile' 'mywebdrive-prometheus' 'packages:[[:space:]]*write' 'docker login ghcr\.io' 'release_tag=sha-\$\{GITHUB_SHA\}' 'docker push' '--read-only' '--tmpfs' 'id -u'; do
+for pattern in '--frozen-lockfile' 'postgres:' 'redis:' 'pnpm run quality' 'playwright install --with-deps chromium' 'SMOKE_REUSE_IMAGES:[[:space:]]*"1"' 'SMOKE_BROWSER_GATE:[[:space:]]*"1"' 'smoke-core-e2e\.sh' 'docker build.*services/core-api/Dockerfile' 'docker build.*services/email-provider/Dockerfile' 'docker build.*services/storage/Dockerfile' 'docker build.*frontend/web/Dockerfile' 'docker build.*infrastructure/alicloud/nginx/Dockerfile' 'docker build.*infrastructure/alicloud/prometheus/Dockerfile' 'mywebdrive-prometheus' 'packages:[[:space:]]*write' 'docker login ghcr\.io' 'release_tag=sha-\$\{GITHUB_SHA\}' 'docker push' '--read-only' '--tmpfs' 'id -u'; do
   require_pattern "$pattern" "$CI_FILE" "CI is missing required gate: $pattern"
 done
 for upstream in storage-api core-api web; do
@@ -172,7 +172,7 @@ script_value() {
   node -e 'const pkg = require(process.argv[1]); process.stdout.write(pkg.scripts[process.argv[2]] || "")' "$PACKAGE_FILE" "$1"
 }
 
-authority_filters="--filter './packages/common' --filter './packages/observability' --filter './services/core-api' --filter './services/email-provider' --filter './services/storage' --filter './frontend/cruip-landing'"
+authority_filters="--filter './packages/common' --filter './packages/observability' --filter './services/core-api' --filter './services/email-provider' --filter './services/storage' --filter './frontend/web'"
 [[ "$(script_value build)" == 'pnpm run build:all' ]] || fail 'build must delegate to the Core-first build'
 [[ "$(script_value build:all)" == "pnpm $authority_filters run build" ]] || fail 'build:all selectors are not exact'
 [[ "$(script_value typecheck)" == "pnpm $authority_filters exec tsc -b --pretty false && pnpm run typecheck:e2e" ]] || fail 'typecheck selectors or E2E authority are not exact'
@@ -199,7 +199,9 @@ for dockerfile in "$ROOT_DIR/services/core-api/Dockerfile" "$ROOT_DIR/services/e
   reject_pattern ':[[:space:]]*latest([[:space:]]|$)' "$dockerfile" 'Dockerfile base images must not use latest'
 done
 
-require_pattern '^USER node$' "$ROOT_DIR/frontend/cruip-landing/Dockerfile" 'web Dockerfile must run as node'
+require_pattern '^USER node$' "$ROOT_DIR/frontend/web/Dockerfile" 'web Dockerfile must run as node'
+require_pattern 'node:24\.' "$ROOT_DIR/frontend/web/Dockerfile" 'web Dockerfile must use the Vite+ Node runtime'
+reject_pattern 'vite preview' "$ROOT_DIR/frontend/web/Dockerfile" 'web image must not use vite preview as the production server'
 require_pattern '^USER nginx$' "$ROOT_DIR/infrastructure/alicloud/nginx/Dockerfile" 'nginx Dockerfile must run as nginx'
 require_pattern '^FROM prom/prometheus:v3\.5\.0@sha256:63805ebb8d2b3920190daf1cb14a60871b16fd38bed42b857a3182bc621f4996$' "$ROOT_DIR/infrastructure/alicloud/prometheus/Dockerfile" 'Prometheus base image must use the approved tag and digest'
 require_pattern '^COPY prometheus\.yml /etc/prometheus/prometheus\.yml$' "$ROOT_DIR/infrastructure/alicloud/prometheus/Dockerfile" 'Prometheus config must be baked into the image'
@@ -211,7 +213,9 @@ done
 actual_prometheus_targets=$(sed -n "s/^[[:space:]]*-[[:space:]]*'\([^']*\)'[[:space:]]*$/\1/p" "$ROOT_DIR/infrastructure/alicloud/prometheus/prometheus.yml")
 [[ "$actual_prometheus_targets" == $'core-api:8080\nstorage-api:7084\nstorage-worker:7085' ]] || fail 'Prometheus must scrape exactly the approved three targets'
 reject_pattern 'localhost|127\.0\.0\.1|api-gateway|host\.docker\.internal' "$ROOT_DIR/infrastructure/alicloud/prometheus/prometheus.yml" 'Prometheus config contains an unapproved scrape target'
-reject_pattern 'API_BASE_URL|rewrites|gateway' "$ROOT_DIR/frontend/cruip-landing/next.config.js" 'frontend must use same-origin API routes'
+reject_pattern 'API_BASE_URL|rewrites|gateway' "$ROOT_DIR/frontend/web/vite.config.ts" 'frontend must use same-origin API routes'
+require_pattern "'/api'" "$ROOT_DIR/frontend/web/vite.config.ts" 'frontend Vite proxy must keep /api same-origin in development'
+require_pattern "baseUrl = '/api/v1'" "$ROOT_DIR/frontend/web/src/lib/api/client.ts" 'frontend API client must call same-origin /api/v1'
 
 require_pattern 'GIT_SHA=\$\{IMAGE_TAG#sha-\}' "$DEPLOY_SCRIPT" 'deploy must derive the exact Git SHA from IMAGE_TAG'
 require_pattern 'export IMAGE_TAG GIT_SHA' "$DEPLOY_SCRIPT" 'deploy must export the exact release identity to Compose'

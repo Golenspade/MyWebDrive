@@ -4,7 +4,7 @@ Thank you for contributing. Read `README.md` before editing; it defines reposito
 
 ## Development setup
 
-Prerequisites are Node.js 20+, Corepack, Docker Engine, and Docker Compose 2.24.4+.
+Prerequisites are Node.js 20+ for Core services, Node.js 22.18+ or 24.11+ for the Web toolchain, Corepack, Docker Engine, and Docker Compose 2.24.4+.
 
 ```bash
 git clone <your-fork>
@@ -54,7 +54,7 @@ Historical tests are opt-in with `pnpm run test:legacy` and are not evidence for
 - Core control-plane work belongs in `services/core-api` and its Prisma history.
 - Object-transfer and storage-worker work belongs in `services/storage`.
 - Email delivery stays behind the private adapter in `services/email-provider`.
-- The active frontend is `frontend/cruip-landing`.
+- The active frontend is `frontend/web`.
 - Production changes must preserve `infrastructure/alicloud/docker-compose.core.yml`, `infrastructure/alicloud/deploy.sh`, `infrastructure/alicloud/rollback.sh`, and `scripts/smoke-core-e2e.sh` as the release authority.
 
 Do not base new code or schema changes on the former split control plane. That source is recoverable from git history, not from the default workspace.

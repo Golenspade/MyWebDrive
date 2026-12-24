@@ -10,7 +10,7 @@ import { deterministicScreenshotStylePath } from './support/visual'
 test('@healthy home light is structured, accessible, and visually stable', async ({ page }) => {
   const publicPage = new PublicPage(page)
   await publicPage.openHome('light')
-  await expect(page.getByRole('link', { name: /写下你的第一笔/ })).toBeVisible()
+  await expect(page.getByRole('link', { name: '登录并管理文件' })).toBeVisible()
   await expectNoSeriousAccessibilityViolations(page)
   await expect(page).toHaveScreenshot('home-light.png', { fullPage: true })
 })
@@ -64,4 +64,66 @@ test('@healthy admin overview uses real OTP and renders both dashboard surfaces'
   await admin.openUsers(email)
   await admin.openStorage(email)
   await admin.openNotifications()
+})
+
+test('@healthy signed-in user can upload and download a file', async ({ page }, testInfo) => {
+  test.setTimeout(90_000)
+  const email = retryScopedEmail('browser-healthy-user@example.test', testInfo.retry)
+  const signIn = new SignInPage(page)
+  await signIn.signInWithEmailOtp({
+    email,
+    mailboxBaseUrl: requiredEnvironment('E2E_MAILBOX_BASE_URL'),
+    mailboxToken: requiredEnvironment('E2E_MAILBOX_TOKEN'),
+    destination: /\/files$/,
+  })
+  await expect(page.getByRole('heading', { level: 3, name: '我的文件' })).toBeVisible()
+  const fileName = `e2e-upload-${testInfo.retry}.txt`
+  await page.locator('input[type="file"]').setInputFiles({
+    name: fileName,
+    mimeType: 'text/plain',
+    buffer: Buffer.from('mywebdrive e2e upload'),
+  })
+  await page.getByRole('button', { name: '开始上传' }).click()
+  await expect(page.getByRole('link', { name: fileName })).toBeVisible({ timeout: 30_000 })
+  const downloadPromise = page.waitForEvent('download')
+  await page.getByRole('button', { name: '下载' }).click()
+  const download = await downloadPromise
+  expect(download.suggestedFilename()).toBe(fileName)
+})
+
+test('@healthy share link opens and accepts a password', async ({ page, context }, testInfo) => {
+  test.setTimeout(90_000)
+  const email = retryScopedEmail('browser-healthy-share@example.test', testInfo.retry)
+  const signIn = new SignInPage(page)
+  await signIn.signInWithEmailOtp({
+    email,
+    mailboxBaseUrl: requiredEnvironment('E2E_MAILBOX_BASE_URL'),
+    mailboxToken: requiredEnvironment('E2E_MAILBOX_TOKEN'),
+    destination: /\/files$/,
+  })
+  const fileName = `e2e-share-${testInfo.retry}.txt`
+  await page.locator('input[type="file"]').setInputFiles({
+    name: fileName,
+    mimeType: 'text/plain',
+    buffer: Buffer.from('mywebdrive e2e share'),
+  })
+  await page.getByRole('button', { name: '开始上传' }).click()
+  await expect(page.getByRole('link', { name: fileName })).toBeVisible({ timeout: 30_000 })
+  await page.getByRole('link', { name: fileName }).click()
+  await page.getByLabel('可选密码').fill('share-secret')
+  await page.getByRole('button', { name: '创建分享' }).click()
+  const shareLink = page.getByText(/分享链接：/)
+  await expect(shareLink).toBeVisible()
+  const href = (await shareLink.textContent())?.replace('分享链接：', '').trim()
+  expect(href).toMatch(/\/s\//)
+  const sharePage = await context.newPage()
+  await sharePage.goto(href ?? '')
+  await sharePage.getByRole('button', { name: '下载文件' }).click()
+  await expect(sharePage.getByLabel('分享密码')).toBeVisible()
+  await sharePage.getByLabel('分享密码').fill('share-secret')
+  const downloadPromise = sharePage.waitForEvent('download')
+  await sharePage.getByRole('button', { name: '提交密码并下载' }).click()
+  const download = await downloadPromise
+  expect(download.suggestedFilename()).toBe(fileName)
+  await sharePage.close()
 })

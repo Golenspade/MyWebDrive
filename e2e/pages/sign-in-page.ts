@@ -18,6 +18,7 @@ export class SignInPage {
     email: string
     mailboxBaseUrl: string
     mailboxToken: string
+    destination?: string | RegExp
   }) {
     await this.open()
     await this.page.getByLabel('邮箱').fill(input.email)
@@ -30,6 +31,6 @@ export class SignInPage {
     })
     await this.page.getByLabel('6 位验证码').fill(message.code)
     await this.page.getByRole('button', { name: '验证并登录' }).click()
-    await this.page.waitForURL(/\/admin\/overview$/)
+    await this.page.waitForURL(input.destination ?? /\/admin\/overview$/)
   }
 }
