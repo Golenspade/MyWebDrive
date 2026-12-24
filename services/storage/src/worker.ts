@@ -274,7 +274,7 @@ export async function runWorker(input: {
         if (preferReclaim) {
           const reclaimedJobs = await input.queue.reclaim()
           reclaimed = reclaimedJobs.length > 0
-          jobs = reclaimed ? reclaimedJobs.slice(0, 1) : (await input.queue.read(1)).slice(0, 1)
+          jobs = reclaimed ? reclaimedJobs.slice(0, 1) : (await input.queue.read(1, 1_000)).slice(0, 1)
         } else {
           const fresh = await input.queue.read(1, 1_000)
           if (fresh.length > 0) jobs = fresh.slice(0, 1)

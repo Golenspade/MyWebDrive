@@ -87,7 +87,10 @@ export function createCoreApp(deps: CoreDependencies): express.Express {
   app.get('/ready', async (_req, res) => {
     const [postgres, redis] = await Promise.allSettled([
       deps.prisma.$queryRawUnsafe('SELECT 1'),
-      deps.redis.ping(),
+      // Never enqueue readiness probes behind ioredis reconnect retries.
+      deps.redis.status && deps.redis.status !== 'ready'
+        ? Promise.reject(new Error('Redis is reconnecting'))
+        : deps.redis.ping(),
     ])
     dependencyMetrics.setPostgres(postgres.status === 'fulfilled')
     dependencyMetrics.setRedis(redis.status === 'fulfilled')

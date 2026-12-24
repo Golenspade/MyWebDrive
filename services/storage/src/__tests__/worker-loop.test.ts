@@ -92,6 +92,7 @@ describe('worker loop liveness', () => {
     })
     expect(queue.reclaim).toHaveBeenCalledTimes(2)
     expect(queue.read).toHaveBeenCalledOnce()
+    expect(queue.read).toHaveBeenCalledWith(1, 1_000)
     expect(sleep).toHaveBeenCalledWith(1_000)
     expect(state.isAlive()).toBe(false)
   })

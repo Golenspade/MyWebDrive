@@ -7,6 +7,7 @@
 **/node_modules
 **/.next
 **/dist
+**/.tsbuild
 **/*.tsbuildinfo
 **/prisma/client
 coverage

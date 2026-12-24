@@ -51,6 +51,11 @@ Unknown former lifecycle names exit 64 and do not start an archived stack. `rese
 
 ## Checks without Docker
 
+Run `./manage-services.sh quality` once for the complete suite. It runs documentation checks,
+workspace checks and deployment contracts in parallel. The individual commands below are
+useful for focused work. Configure isolated test PostgreSQL and Redis instances as in
+`.github/workflows/ci.yml` to include database and queue integration tests.
+
 ```bash
 pnpm run build:all
 pnpm run typecheck
@@ -62,6 +67,25 @@ pnpm run verify:docs
 ```
 
 Public API: `docs/openapi.yaml`. Nginx exposes `/healthz` and blocks `/api/v1/internal/*`. Operational `/live`, `/ready`, `/version`, and `/metrics` are not public OpenAPI.
+
+## Timing the full gate
+
+CI starts the seven image builds, Chromium installation and quality checks together.
+A failure in any task blocks smoke and publication. For local timing use
+`time SMOKE_BROWSER_GATE=1 ./manage-services.sh smoke` in Bash. The elapsed markers
+separate image preparation, startup, API flows, browser flows, analytics and recovery.
+Use `SMOKE_REUSE_IMAGES=1` only with images built from the revision under test.
+
+If BuildKit spends a minute resolving a cached infrastructure image, check both its
+pinned reference and version tag. A digest-only pull can leave the tag absent. For
+example, if the local Prometheus version tag is missing, restore it from the pinned
+image without changing the Dockerfile or overwriting an existing tag.
+
+```bash
+base=$(awk '$1 == "FROM" { print $2; exit }' infrastructure/alicloud/prometheus/Dockerfile)
+docker image inspect "$base" >/dev/null &&
+  { docker image inspect "${base%@*}" >/dev/null 2>&1 || docker image tag "$base" "${base%@*}"; }
+```
 
 ## Browser snapshots
 
