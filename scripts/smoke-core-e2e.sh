@@ -236,6 +236,12 @@ run_browser_gate() {
 
 cat >"$OVERRIDE_FILE" <<EOF
 services:
+  # The original Docker Hub repositories are unavailable on fresh CI runners.
+  # Keep both mirrors pinned to the release Compose manifest digests.
+  minio:
+    image: ghcr.io/l33tlamer/minio-backup@sha256:a1ea29fa28355559ef137d71fc570e508a214ec84ff8083e39bc5428980b015e
+  minio-init:
+    image: clickhouse/minio-mc@sha256:aead63c77f9db9107f1696fb08ecb0faeda23729cde94b0f663edf4fe09728e3
   fake-email:
     image: $FAKE_EMAIL_IMAGE
     read_only: true

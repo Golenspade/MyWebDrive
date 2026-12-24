@@ -282,3 +282,14 @@ test('snapshot update documentation requires verified Linux container provenance
   assert.match(mode, /chromium\.launch/)
   assert.match(mode, /SMOKE_ALLOW_HOST_SNAPSHOTS must be 0 or 1/)
 })
+
+test('smoke MinIO mirrors use the exact release manifests', async () => {
+  const compose = await read('infrastructure/alicloud/docker-compose.core.yml')
+  const smoke = await read('scripts/smoke-core-e2e.sh')
+  for (const service of ['minio', 'minio-init']) {
+    const image = new RegExp(`^  ${service}:\n    image: [^\n]+@(sha256:[a-f0-9]{64})$`, 'm')
+    const digest = compose.match(image)?.[1]
+    assert.ok(digest, service)
+    assert.equal(smoke.match(image)?.[1], digest, service)
+  }
+})
