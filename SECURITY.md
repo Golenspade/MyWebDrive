@@ -24,4 +24,4 @@ The supported production topology is defined by `infrastructure/alicloud/docker-
 - Do not log Authorization headers, cookies, share tokens, URL queries, one-time codes, or secret values.
 - Run `./manage-services.sh quality` before merging. Run `./manage-services.sh smoke` for runtime-boundary changes.
 
-Security fixes belong on the Core-first runtime (`services/core-api`, `services/storage`, `services/email-provider`, `frontend/cruip-landing`). Do not patch the former split control plane instead.
+Security fixes belong on the Core-first runtime (`services/core-api`, `services/storage`, `services/email-provider`, `frontend/web`). Do not patch the former split control plane instead.

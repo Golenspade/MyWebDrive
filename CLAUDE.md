@@ -4,7 +4,7 @@ Agent operating guide. Read `README.md` for repository authority, `CONTRIBUTING.
 
 ## Architecture
 
-MyWebDrive is Core-first. `services/core-api` owns control-plane state and the Prisma history. `services/storage` owns object transfer and workers. `services/email-provider` is private. `frontend/cruip-landing` is the Web app. Local compose is `infrastructure/alicloud/docker-compose.core.yml` plus `infrastructure/docker-compose.core-dev.yml`.
+MyWebDrive is Core-first. `services/core-api` owns control-plane state and the Prisma history. `services/storage` owns object transfer and workers. `services/email-provider` is private. `frontend/web` is the Web app. Local compose is `infrastructure/alicloud/docker-compose.core.yml` plus `infrastructure/docker-compose.core-dev.yml`.
 
 The former split control plane is not on the default build, test, local start, or docs path. Recover it from git history if you need a comparison.
 
@@ -49,4 +49,4 @@ bash scripts/test-core-dev-contract.sh
 
 ## Implementation
 
-Node.js 20+, pnpm 9.7.0, strict TypeScript, ESM, two-space indent, single quotes, omitted semicolons. Prefer `unknown` plus narrowing over `any`. Do not commit secrets or generated output. Add a failing contract or test before changing authority, quota pool, migration, or documentation-verifier behavior.
+Node.js 20+ for Core services, Node.js 22.18+ or 24.11+ for the Web toolchain, pnpm 9.7.0, strict TypeScript, ESM, two-space indent, single quotes, omitted semicolons. Prefer `unknown` plus narrowing over `any`. Do not commit secrets or generated output. Add a failing contract or test before changing authority, quota pool, migration, or documentation-verifier behavior.

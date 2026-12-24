@@ -4,7 +4,7 @@
 
 ## Prerequisites
 
-- Node.js 20+
+- Node.js 20+ for Core services; Node.js 22.18+ or 24.11+ for the Web toolchain
 - Corepack with the repository `pnpm@9.7.0`
 - Docker Engine and Docker Compose 2.24.4+ (the overlay uses `!override`)
 

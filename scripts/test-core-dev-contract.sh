@@ -114,7 +114,7 @@ for relative in \
   infrastructure/alicloud/prometheus/Dockerfile \
   services/core-api/Dockerfile \
   services/storage/Dockerfile \
-  frontend/cruip-landing/Dockerfile \
+  frontend/web/Dockerfile \
   scripts/smoke/fake-email/Dockerfile \
   scripts/smoke/fake-email/server.mjs \
   scripts/smoke-core-e2e.sh; do
@@ -559,8 +559,8 @@ const owned = {
   'storage-worker': ['mywebdrive-core-dev-storage:local', root, 'services/storage/Dockerfile'],
   'email-provider': ['mywebdrive-core-dev-fake-email:local', root, 'scripts/smoke/fake-email/Dockerfile'],
   prometheus: ['mywebdrive-core-dev-prometheus:local', path.join(root, 'infrastructure/alicloud/prometheus'), 'Dockerfile'],
-  web: ['mywebdrive-core-dev-web:local', root, 'frontend/cruip-landing/Dockerfile'],
-  nginx: ['mywebdrive-core-dev-nginx:local', path.join(root, 'infrastructure/alicloud'), 'nginx/Dockerfile'],
+  web: ['mywebdrive-core-dev-web:local', root, 'frontend/web/Dockerfile'],
+  nginx: ['mywebdrive-core-dev-nginx:local', path.join(root, 'infrastructure/alicloud/nginx'), 'Dockerfile'],
 }
 
 function assert(ok, message) {

@@ -21,7 +21,7 @@ async function fixture() {
     'docs/manage-services.md',
     'docs/openapi.yaml',
     'docs/runbooks/core-cutover-and-rollback.md',
-    'frontend/cruip-landing/README.md',
+    'frontend/web/README.md',
     'infrastructure/alicloud/ALIYUN_DEPLOY_GUIDE.md',
     'infrastructure/alicloud/deploy.sh',
     'infrastructure/alicloud/docker-compose.core.yml',
@@ -711,13 +711,13 @@ test('rejects local bindings that shadow imported Storage parser test authoritie
 test('rejects stale Nextra 3 claims in the active frontend README', async (t) => {
   const root = await fixture()
   t.after(() => rm(root, { recursive: true, force: true }))
-  await mutateRequired(root, 'frontend/cruip-landing/README.md', (source) =>
+  await mutateRequired(root, 'frontend/web/README.md', (source) =>
     `${source}\nRetired documentation stack: Nextra 3.\n`,
   )
 
   const result = runVerifier(root)
   assert.notEqual(result.status, 0)
-  assert.match(result.stderr, /frontend\/cruip-landing\/README\.md contains a stale Nextra 3 claim/)
+  assert.match(result.stderr, /frontend\/web\/README\.md contains a stale Nextra 3 claim/)
 })
 
 test('rejects an OpenAPI lint exception broader than idempotent logout', async (t) => {

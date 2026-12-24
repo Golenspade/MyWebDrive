@@ -205,9 +205,10 @@ export async function createShare(input: {
           expiresAt: input.options.expiresAt,
           maxDownloads: input.options.maxDownloads,
         },
-        select: { expiresAt: true, maxDownloads: true },
+        select: { id: true, expiresAt: true, maxDownloads: true },
       })
       return {
+        id: share.id,
         token,
         expiresAt: share.expiresAt?.toISOString() ?? null,
         maxDownloads: share.maxDownloads,

@@ -1,6 +1,6 @@
 # MyWebDrive
 
-MyWebDrive is a Core-first file storage and distribution platform. Core owns identity, files, upload intents, quota, sharing, publication, and dashboard facts. Storage owns object transfer and workers. The Web app is Next.js behind a same-origin Nginx entry.
+MyWebDrive is a Core-first file storage and distribution platform. Core owns identity, files, upload intents, quota, sharing, publication, and dashboard facts. Storage owns object transfer and workers. The Web app is a Vite+ SPA behind a same-origin Nginx entry.
 
 This repository is in **local-first development**. The former split Auth/User/Metadata/Sharing/Gateway control plane is gone from the default workflow; recover it from git history if needed.
 
@@ -9,13 +9,13 @@ This repository is in **local-first development**. The former split Auth/User/Me
 - Control plane: `services/core-api`
 - Storage API and worker: `services/storage`
 - Private email adapter: `services/email-provider`
-- Web: `frontend/cruip-landing`
+- Web: `frontend/web`
 - Schema: `services/core-api/prisma`
 - Local compose: `infrastructure/alicloud/docker-compose.core.yml` + `infrastructure/docker-compose.core-dev.yml`
 
 ## Local development
 
-Requires Node.js 20+, Corepack, Docker Engine, and Docker Compose 2.24.4+.
+Requires Node.js 20+ for Core services, Node.js 22.18+ or 24.11+ for the Web toolchain, Corepack, Docker Engine, and Docker Compose 2.24.4+.
 
 ```bash
 ./manage-services.sh setup

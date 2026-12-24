@@ -12,12 +12,16 @@ reject() { if grep -Eiq -- "$1" "$2"; then fail "$3"; fi; }
 
 require 'trap .*on_error.*ERR' "$ROOT_DIR/scripts/smoke-core-e2e.sh" 'Core smoke must report silent command failures'
 
-for file in "$NGINX_DIR/Dockerfile" "$NGINX_DIR/nginx.conf" "$HOST_NGINX" "$ROOT_DIR/frontend/cruip-landing/Dockerfile" "$ROOT_DIR/frontend/cruip-landing/next.config.js" "$ROOT_DIR/docs/runbooks/core-cutover-and-rollback.md" "$ROOT_DIR/scripts/smoke-core-e2e.sh"; do
+for file in "$NGINX_DIR/Dockerfile" "$NGINX_DIR/nginx.conf" "$HOST_NGINX" "$ROOT_DIR/frontend/web/Dockerfile" "$ROOT_DIR/frontend/web/vite.config.ts" "$ROOT_DIR/frontend/web/server.mjs" "$ROOT_DIR/docs/runbooks/core-cutover-and-rollback.md" "$ROOT_DIR/scripts/smoke-core-e2e.sh"; do
   [[ -f "$file" ]] || fail "missing $file"
 done
 
 require 'listen[[:space:]]+8080' "$NGINX_DIR/nginx.conf" 'nginx must listen on 8080'
 require 'location[[:space:]]*=[[:space:]]*/healthz' "$NGINX_DIR/nginx.conf" 'nginx health route missing'
+require 'location[[:space:]]*=[[:space:]]*/metrics' "$NGINX_DIR/nginx.conf" 'public metrics must stay blocked'
+require 'location[[:space:]]*=[[:space:]]*/live' "$NGINX_DIR/nginx.conf" 'public live must stay blocked'
+require 'location[[:space:]]*=[[:space:]]*/ready' "$NGINX_DIR/nginx.conf" 'public ready must stay blocked'
+require 'location[[:space:]]*=[[:space:]]*/version' "$NGINX_DIR/nginx.conf" 'public version must stay blocked'
 require 'location.*\^~[[:space:]]+/api/v1/internal/' "$NGINX_DIR/nginx.conf" 'internal API must be blocked'
 require 'location[[:space:]]*=[[:space:]]*/api/v1/internal[[:space:]]*\{' "$NGINX_DIR/nginx.conf" 'exact internal API root must be blocked'
 require 'return[[:space:]]+404' "$NGINX_DIR/nginx.conf" 'internal API must return 404'
@@ -58,9 +62,13 @@ host_share_location=$(awk '
 ' "$HOST_NGINX")
 grep -Eq 'error_log[[:space:]]+/dev/null[[:space:]]+crit' <<<"$host_share_location" || fail 'host share route must suppress token-bearing upstream errors'
 reject '127\.0\.0\.1:(3100|9090)|mywebdrive_(frontend|gateway)|api-gateway' "$HOST_NGINX" 'host Nginx must not retain a legacy route'
-reject 'rewrites|API_BASE_URL|localhost:9080|gateway' "$ROOT_DIR/frontend/cruip-landing/next.config.js" 'web build must not contain an API rewrite'
-require 'outputFileTracingRoot' "$ROOT_DIR/frontend/cruip-landing/next.config.js" 'monorepo tracing root is required'
-require '^USER[[:space:]]+node$' "$ROOT_DIR/frontend/cruip-landing/Dockerfile" 'web image must run as node'
+reject 'rewrites|API_BASE_URL|localhost:9080|gateway' "$ROOT_DIR/frontend/web/vite.config.ts" 'web build must not contain an API rewrite'
+require "'/api'" "$ROOT_DIR/frontend/web/vite.config.ts" 'development proxy must keep /api same-origin'
+require 'index.html' "$ROOT_DIR/frontend/web/server.mjs" 'production server must fall back to the SPA shell'
+require '/metrics' "$ROOT_DIR/frontend/web/server.mjs" 'production server must not SPA-fallback operational metrics'
+require '4323' "$ROOT_DIR/frontend/web/server.mjs" 'production server must listen on 4323'
+reject 'vite preview' "$ROOT_DIR/frontend/web/Dockerfile" 'web image must not use vite preview'
+require '^USER[[:space:]]+node$' "$ROOT_DIR/frontend/web/Dockerfile" 'web image must run as node'
 require '^USER[[:space:]]+nginx$' "$NGINX_DIR/Dockerfile" 'nginx image must run as nginx'
 require 'deploy\.sh "\$IMAGE_TAG"' "$ROOT_DIR/docs/runbooks/core-cutover-and-rollback.md" 'new releases must resolve digests through deploy.sh from the immutable tag'
 require '\-\-manifest.*historical manifest' "$ROOT_DIR/docs/runbooks/core-cutover-and-rollback.md" '--manifest must be limited to existing historical manifests'

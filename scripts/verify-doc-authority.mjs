@@ -123,7 +123,7 @@ const activeDocFiles = new Set([
   'SECURITY.md',
   'docs/git-workflow.md',
   'docs/manage-services.md',
-  'frontend/cruip-landing/README.md',
+  'frontend/web/README.md',
   'infrastructure/alicloud/ALIYUN_DEPLOY_GUIDE.md',
 ])
 
@@ -133,7 +133,6 @@ const historicalDocFiles = new Set([
   'CHANGELOG.md',
   'docs/CHANGELOG.md',
   'frontend/ARCHIVED.md',
-  'frontend/cruip-landing/CHANGELOG.md',
 ])
 
 const historicalDocPrefixes = [
@@ -1854,7 +1853,7 @@ function verifyActiveDocs(failures, docs) {
     if (/2026-07-(?:13|26|27)\b/.test(source)) {
       failures.push(`${relative} contains a hard-coded retirement date`)
     }
-    if (relative === 'frontend/cruip-landing/README.md' && /\bNextra\s+3\b/i.test(source)) {
+    if (relative === 'frontend/web/README.md' && /\bNextra\s+3\b/i.test(source)) {
       failures.push(`${relative} contains a stale Nextra 3 claim`)
     }
   }
