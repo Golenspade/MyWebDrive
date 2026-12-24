@@ -1,6 +1,6 @@
 import { FileInput, FileInputDropzone, FileInputTrigger } from '@ui-sdk/react/file-input'
 import { toast } from '@ui-sdk/react/toast'
-import { useCallback, useEffect, useRef, useState } from 'react'
+import { useCallback, useEffect, useLayoutEffect, useRef, useState } from 'react'
 import { Link, useParams } from 'react-router'
 
 import { Button } from '@/components/ui/button'
@@ -54,7 +54,7 @@ export function FileDetailPage() {
     }
   }, [fileId])
 
-  useEffect(() => {
+  useLayoutEffect(() => {
     setVersions([])
     setShares([])
     setPassword('')
@@ -65,8 +65,11 @@ export function FileDetailPage() {
     setCreatingShare(creatingShareFileIds.has(fileId))
     uploadingVersionRef.current = uploadingVersionFileIds.has(fileId)
     creatingShareRef.current = creatingShareFileIds.has(fileId)
+  }, [fileId])
+
+  useEffect(() => {
     void load()
-  }, [fileId, load])
+  }, [load])
 
   useEffect(() => {
     const sync = (changedFileId: string) => {

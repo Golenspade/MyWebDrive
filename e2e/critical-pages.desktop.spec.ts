@@ -89,13 +89,17 @@ test('@healthy signed-in user can upload and download a file', async ({ page }, 
   await page.getByRole('button', { name: '开始上传' }).click()
   await expect(page.getByRole('link', { name: fileName })).toBeVisible({ timeout: 30_000 })
   await page.getByRole('link', { name: fileName }).click()
+  await expect(page.getByRole('heading', { name: '文件详情' })).toBeVisible()
+  await expect(page.getByText('v1', { exact: true })).toBeVisible()
   const replacement = Buffer.from('second version with different bytes')
   await page.locator('input[type="file"]').setInputFiles({
     name: fileName,
     mimeType: 'text/plain',
     buffer: replacement,
   })
-  await page.getByRole('button', { name: '上传新版本' }).click()
+  const uploadVersion = page.getByRole('button', { name: '上传新版本' })
+  await expect(uploadVersion).toBeEnabled()
+  await uploadVersion.click()
   await expect(page.getByText('v2', { exact: true })).toBeVisible({ timeout: 30_000 })
   await expect(page.getByText('v1', { exact: true })).toBeVisible()
   await page.getByRole('link', { name: '返回文件列表' }).click()
@@ -125,6 +129,7 @@ test('@healthy guest downloads with the right password only until revocation', a
   await page.getByRole('button', { name: '开始上传' }).click()
   await expect(page.getByRole('link', { name: fileName })).toBeVisible({ timeout: 30_000 })
   await page.getByRole('link', { name: fileName }).click()
+  await expect(page.getByText('v1', { exact: true })).toBeVisible()
   await page.getByLabel('可选密码').fill('share-secret')
   await page.getByRole('button', { name: '创建分享' }).click()
   const shareLink = page.getByText(/分享链接：/)
