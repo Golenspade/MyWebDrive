@@ -157,9 +157,10 @@ require_pattern 'exec .*deploy\.sh.*--manifest' "$ROLLBACK_SCRIPT" 'rollback.sh 
 reject_pattern '\|[[:space:]]*node[[:space:]]+-e|^[[:space:]]*node[[:space:]]+-e' "$DEPLOY_SCRIPT" 'deploy.sh must not require Node.js on the production host'
 
 reject_pattern '\|\|[[:space:]]*true|--no-frozen-lockfile|SQLite|sqlite|services/(auth|user|metadata|sharing)|api-gateway' "$CI_FILE" 'CI contains a best-effort, mutable install, SQLite, or split-control-plane path'
-for pattern in '--frozen-lockfile' 'postgres:' 'redis:' 'pnpm run quality' 'playwright install --with-deps chromium' 'SMOKE_REUSE_IMAGES:[[:space:]]*"1"' 'SMOKE_BROWSER_GATE:[[:space:]]*"1"' 'smoke-core-e2e\.sh' 'docker build.*services/core-api/Dockerfile' 'docker build.*services/email-provider/Dockerfile' 'docker build.*services/storage/Dockerfile' 'docker build.*frontend/web/Dockerfile' 'docker build.*infrastructure/alicloud/nginx/Dockerfile' 'docker build.*infrastructure/alicloud/prometheus/Dockerfile' 'mywebdrive-prometheus' 'packages:[[:space:]]*write' 'docker login ghcr\.io' 'release_tag=sha-\$\{GITHUB_SHA\}' 'docker push' '--read-only' '--tmpfs' 'id -u'; do
+for pattern in '--frozen-lockfile' 'postgres:' 'redis:' 'pnpm run quality' 'playwright install --with-deps chromium' 'SMOKE_REUSE_IMAGES:[[:space:]]*"1"' 'SMOKE_BROWSER_GATE:[[:space:]]*"1"' 'smoke-core-e2e\.sh' 'docker build.*services/core-api/Dockerfile' 'docker build.*services/email-provider/Dockerfile' 'docker build.*services/storage/Dockerfile' 'docker build.*frontend/web/Dockerfile' 'docker build.*infrastructure/alicloud/nginx/Dockerfile' 'docker build.*infrastructure/alicloud/prometheus/Dockerfile' 'mywebdrive-prometheus' 'packages:[[:space:]]*write' 'docker login ghcr\.io' 'release_tag=sha-\$\{GITHUB_SHA\}' 'docker push' '--read-only' '--tmpfs'; do
   require_pattern "$pattern" "$CI_FILE" "CI is missing required gate: $pattern"
 done
+require_pattern 'id -u' "$ROOT_DIR/scripts/smoke-core-e2e.sh" 'Smoke must check non-root runtime users'
 for upstream in storage-api core-api web; do
   require_pattern "--add-host[[:space:]]+$upstream:127\\.0\\.0\\.1" "$CI_FILE" "CI Nginx syntax smoke must resolve the $upstream upstream"
 done
@@ -191,7 +192,7 @@ set -e
 [[ $legacy_test_status -eq 0 ]] || fail "run-legacy-tests.sh must exit 0 after source removal, got $legacy_test_status"
 [[ $legacy_test_output == *'源码已移除，见 git history'* ]] || fail 'run-legacy-tests.sh must print the git-history message'
 reject_pattern '\|\|[[:space:]]*true' "$MAKEFILE" 'Makefile must fail closed'
-for pattern in 'pnpm run build:all' 'pnpm run typecheck' 'pnpm run lint:all' 'pnpm run test:all' 'pnpm run verify:generated' 'test-repo-authority-contract\.sh' 'verify-core-release-contract\.sh'; do require_pattern "$pattern" "$MAKEFILE" "Makefile quality-check is missing: $pattern"; done
+for pattern in 'pnpm run build:all' 'pnpm run typecheck' 'pnpm run lint:all' 'pnpm run test:all' 'test-repo-authority-contract\.sh' 'test-core-release-contract\.sh'; do require_pattern "$pattern" "$MAKEFILE" "Makefile quality-check is missing: $pattern"; done
 
 for dockerfile in "$ROOT_DIR/services/core-api/Dockerfile" "$ROOT_DIR/services/email-provider/Dockerfile" "$ROOT_DIR/services/storage/Dockerfile"; do
   require_pattern '^FROM .+ AS build$' "$dockerfile" "$(basename "$(dirname "$dockerfile")") Dockerfile must be multi-stage"

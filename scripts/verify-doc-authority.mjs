@@ -4,6 +4,7 @@ import { constants as fsConstants } from 'node:fs'
 import { access } from 'node:fs/promises'
 import { tmpdir } from 'node:os'
 import path from 'node:path'
+import { pathToFileURL } from 'node:url'
 import ts from 'typescript'
 
 const scriptRoot = path.resolve(import.meta.dirname, '..')
@@ -478,7 +479,7 @@ function parseRootArgument(argv) {
   throw new Error('usage: node scripts/verify-doc-authority.mjs [--root <repository>]')
 }
 
-async function bundleOpenApi(root, failures) {
+export async function bundleOpenApi(root, failures) {
   const openApiFile = path.join(root, 'docs/openapi.yaml')
   const temporary = await mkdtemp(path.join(tmpdir(), 'mywebdrive-openapi-'))
   const output = path.join(temporary, 'openapi.json')
@@ -1919,26 +1920,20 @@ async function verifyAuthorityPaths(root, failures) {
   }
 }
 
-async function main() {
-  let root
-  try {
-    root = parseRootArgument(process.argv.slice(2))
-  } catch (error) {
-    process.stderr.write(`${error.message}\n`)
-    process.exitCode = 1
-    return
-  }
-
-  const failures = []
-  const sourceFiles = new Set([
+export function authoritySources() {
+  return new Set([
     ...routeGroups.flatMap((group) => [group.source, group.mountSource]),
     ...classifiedNonPublicRoutes.map((entry) => entry.source),
     'services/storage/src/server.ts',
     'services/core-api/src/uploads/service.ts',
     'services/core-api/src/sharing/service.ts',
   ])
+}
+
+export async function verifyAuthority(root, loadSpec = bundleOpenApi) {
+  const failures = []
   const sources = new Map()
-  for (const relative of sourceFiles) {
+  for (const relative of authoritySources()) {
     sources.set(relative, await readAuthorityFile(root, relative, failures))
   }
   const docs = await readClassifiedDocs(root, failures)
@@ -1951,7 +1946,7 @@ async function main() {
   verifySourceRoutes(failures, sources)
   verifyStorageCompletionParser(sources, failures)
   const constraints = sourceConstraints(sources, failures)
-  verifyOpenApi(await bundleOpenApi(root, failures), failures, constraints)
+  verifyOpenApi(await loadSpec(root, failures), failures, constraints)
   await verifyStorageRuntimeContract(root, failures)
   verifyActiveDocs(failures, docs)
   if (redoclyIgnore !== exactRedoclyIgnore) {
@@ -1959,6 +1954,20 @@ async function main() {
   }
   await verifyAuthorityPaths(root, failures)
 
+  return failures
+}
+
+async function main() {
+  let root
+  try {
+    root = parseRootArgument(process.argv.slice(2))
+  } catch (error) {
+    process.stderr.write(`${error.message}\n`)
+    process.exitCode = 1
+    return
+  }
+
+  const failures = await verifyAuthority(root)
   if (failures.length > 0) {
     for (const failure of failures) {
       process.stderr.write(`documentation authority failed: ${failure}\n`)
@@ -1970,4 +1979,4 @@ async function main() {
   process.stdout.write('documentation authority: ok\n')
 }
 
-await main()
+if (process.argv[1] && import.meta.url === pathToFileURL(process.argv[1]).href) await main()

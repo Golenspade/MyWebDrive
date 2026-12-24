@@ -12,7 +12,7 @@
     "test:all": "pnpm --if-present --filter './packages/common' --filter './packages/observability' --filter './services/core-api' --filter './services/email-provider' --filter './services/storage' --filter './frontend/web' run test && pnpm run test:generated && pnpm run verify:generated && pnpm run test:release-gate",
     "test:legacy": "bash scripts/run-legacy-tests.sh",
     "test:docs": "node --test scripts/verify-doc-authority.test.mjs",
-    "verify:docs": "pnpm run test:docs && node scripts/verify-doc-authority.mjs && redocly lint docs/openapi.yaml",
+    "verify:docs": "pnpm run test:docs && redocly lint docs/openapi.yaml",
     "test:e2e": "playwright test",
     "test:release-gate": "node --test scripts/smoke/fake-email/server.test.mjs scripts/verify-smoke-artifacts.test.mjs scripts/verify-release-gate.test.mjs && bash scripts/smoke-core-mode.test.sh && bash scripts/smoke-core-health.test.sh && bash scripts/smoke-core-artifacts.test.sh",
     "verify:smoke-artifacts": "node scripts/verify-smoke-artifacts.mjs verify",

@@ -1,6 +1,6 @@
 # MyWebDrive 项目构建与运维（Node 版）
 
-.PHONY: help build test lint quality-check alicloud-deploy
+.PHONY: help build test lint quality-check quality-docs quality-workspace quality-contracts alicloud-deploy
 
 # 默认目标
 help:
@@ -29,18 +29,23 @@ lint:
 
 quality-check:
 	@echo "🚦 质量检查套件..."
+	$(MAKE) -j3 quality-docs quality-workspace quality-contracts
+	@echo "✅ 质量检查完成"
+
+quality-docs:
 	pnpm run verify:docs
+
+quality-workspace:
 	pnpm run build:all
 	pnpm run typecheck
 	pnpm run lint:all
 	pnpm run test:all
-	pnpm run verify:generated
+
+quality-contracts:
 	bash scripts/test-repo-authority-contract.sh
 	bash scripts/test-core-dev-contract.sh
-	bash scripts/verify-core-release-contract.sh infrastructure/alicloud/docker-compose.core.yml
 	bash scripts/test-core-release-contract.sh
 	bash scripts/test-core-cutover-contract.sh
-	@echo "✅ 质量检查完成"
 
 # 阿里云 Core-first 部署
 alicloud-deploy:

@@ -175,4 +175,16 @@ assert_equal "$(cat "$CALL_LOG")" 'run --rm --network smoke_default --entrypoint
 smoke_run_browser_container 1 noop-entrypoint-image @healthy --rm --network smoke_default
 assert_equal "$(cat "$CALL_LOG")" 'run --rm --network smoke_default --entrypoint corepack noop-entrypoint-image pnpm exec playwright test --grep @healthy --update-snapshots=all' 'update browser forces corepack entrypoint and exact argument'
 
+source "$ROOT_DIR/scripts/parallel-checks.sh"
+launch_check first false
+launch_check second touch "$FIXTURES/finished"
+if wait_checks 2>"$FIXTURES/error"; then
+  echo 'parallel gate ignored a failed task' >&2
+  exit 1
+fi
+grep -F 'Check failed: first' "$FIXTURES/error" >/dev/null
+[[ -e "$FIXTURES/finished" ]]
+launch_check next true
+wait_checks
+
 printf 'smoke image mode contracts: ok\n'

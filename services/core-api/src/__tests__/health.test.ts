@@ -66,6 +66,17 @@ describe('Core API health', () => {
     expect((await request(app).get('/ready')).status).toBe(503)
   })
 
+  test('readiness skips the offline queue and resumes ping after Redis reconnects', async () => {
+    const deps = fakes()
+    const app = createCoreApp(deps)
+    Object.assign(deps.redis, { status: 'reconnecting' })
+    await request(app).get('/ready').expect(503)
+    expect(deps.redis.ping).not.toHaveBeenCalled()
+    Object.assign(deps.redis, { status: 'ready' })
+    await request(app).get('/ready').expect(200)
+    expect(deps.redis.ping).toHaveBeenCalledOnce()
+  })
+
   test('ready returns 503 when Redis is unavailable', async () => {
     const app = createCoreApp(fakes({ redisReady: false }))
     expect((await request(app).get('/ready')).status).toBe(503)

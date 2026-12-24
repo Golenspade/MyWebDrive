@@ -4,6 +4,7 @@ import { tmpdir } from 'node:os'
 import path from 'node:path'
 import { spawnSync } from 'node:child_process'
 import test from 'node:test'
+import { authoritySources, bundleOpenApi, verifyAuthority } from './verify-doc-authority.mjs'
 
 const repositoryRoot = path.resolve(import.meta.dirname, '..')
 const verifier = path.join(repositoryRoot, 'scripts/verify-doc-authority.mjs')
@@ -28,8 +29,8 @@ async function fixture() {
     'infrastructure/alicloud/rollback.sh',
     'manage-services.sh',
     'scripts/smoke-core-e2e.sh',
-    'services/core-api/src',
-    'services/storage/src',
+    ...authoritySources(),
+    'services/storage/src/__tests__/completion-parser-contract.test.ts',
   ]) {
     try {
       await cp(path.join(repositoryRoot, relative), path.join(root, relative), {
@@ -44,11 +45,20 @@ async function fixture() {
   return root
 }
 
-function runVerifier(root) {
-  return spawnSync(process.execPath, [verifier, '--root', root], {
-    cwd: repositoryRoot,
-    encoding: 'utf8',
-  })
+// Fixtures contain one self-contained spec. Only reuse the unmodified bundle,
+// never the source checks, diagnostics, or a mutated OpenAPI document.
+const originalSpec = await readFile(path.join(repositoryRoot, 'docs/openapi.yaml'), 'utf8')
+let originalBundle
+async function fixtureSpec(root, failures) {
+  const spec = await readFile(path.join(root, 'docs/openapi.yaml'), 'utf8')
+  if (spec !== originalSpec) return bundleOpenApi(root, failures)
+  originalBundle ??= await bundleOpenApi(root, failures)
+  return structuredClone(originalBundle)
+}
+
+async function runVerifier(root) {
+  const failures = await verifyAuthority(root, fixtureSpec)
+  return { status: failures.length === 0 ? 0 : 1, stderr: failures.join('\n') }
 }
 
 async function mutate(root, relative, transform) {
@@ -72,7 +82,10 @@ async function track(root, relative, source) {
 }
 
 test('accepts the current source, OpenAPI, and active documentation authority', () => {
-  const result = runVerifier(repositoryRoot)
+  const result = spawnSync(process.execPath, [verifier, '--root', repositoryRoot], {
+    cwd: repositoryRoot,
+    encoding: 'utf8',
+  })
   assert.equal(result.status, 0, result.stderr)
   assert.match(result.stdout, /documentation authority: ok/)
 })
@@ -84,7 +97,7 @@ test('rejects a critical public operation missing from OpenAPI', async (t) => {
     source.replace(/  \/api\/v1\/auth\/email\/request:\n[\s\S]*?(?=  \/api\/v1\/auth\/email\/verify:)/, ''),
   )
 
-  const result = runVerifier(root)
+  const result = await runVerifier(root)
   assert.notEqual(result.status, 0)
   assert.match(result.stderr, /OpenAPI is missing POST \/api\/v1\/auth\/email\/request/)
 })
@@ -96,7 +109,7 @@ test('rejects a critical operation whose source route marker disappears', async 
     source.replace("router.post('/email/request'", "router.post('/email/request-renamed'"),
   )
 
-  const result = runVerifier(root)
+  const result = await runVerifier(root)
   assert.notEqual(result.status, 0)
   assert.match(result.stderr, /source authority is missing POST \/api\/v1\/auth\/email\/request/)
 })
@@ -111,7 +124,7 @@ test('rejects a missing source route even when a comment retains its old marker'
     ),
   )
 
-  const result = runVerifier(root)
+  const result = await runVerifier(root)
   assert.notEqual(result.status, 0)
   assert.match(result.stderr, /source authority is missing POST \/api\/v1\/auth\/email\/request/)
 })
@@ -126,7 +139,7 @@ test('rejects an unclassified extra source route', async (t) => {
     ),
   )
 
-  const result = runVerifier(root)
+  const result = await runVerifier(root)
   assert.notEqual(result.status, 0)
   assert.match(result.stderr, /unclassified source route GET \/api\/v1\/auth\/debug/)
 })
@@ -141,7 +154,7 @@ test('rejects mount drift even when a comment retains the expected mount marker'
     ),
   )
 
-  const result = runVerifier(root)
+  const result = await runVerifier(root)
   assert.notEqual(result.status, 0)
   assert.match(result.stderr, /source authority is missing mount \/api\/v1\/auth -> createIdentityRouter/)
 })
@@ -156,7 +169,7 @@ test('rejects a route registration inside a dead block', async (t) => {
     ),
   )
 
-  const result = runVerifier(root)
+  const result = await runVerifier(root)
   assert.notEqual(result.status, 0)
   assert.match(result.stderr, /unsupported or dead route registration GET \/dead-route/)
 })
@@ -171,7 +184,7 @@ test('rejects a route registration inside an unused helper', async (t) => {
     ),
   )
 
-  const result = runVerifier(root)
+  const result = await runVerifier(root)
   assert.notEqual(result.status, 0)
   assert.match(result.stderr, /unsupported or dead route registration POST \/email\/request/)
 })
@@ -186,7 +199,7 @@ test('rejects a const-backed dynamic route path', async (t) => {
     ),
   )
 
-  const result = runVerifier(root)
+  const result = await runVerifier(root)
   assert.notEqual(result.status, 0)
   assert.match(result.stderr, /unsupported dynamic route path in createIdentityRouter/)
 })
@@ -201,7 +214,7 @@ test('rejects chained router.route registration', async (t) => {
     ),
   )
 
-  const result = runVerifier(root)
+  const result = await runVerifier(root)
   assert.notEqual(result.status, 0)
   assert.match(result.stderr, /unsupported chained route registration \/email\/request/)
 })
@@ -216,7 +229,7 @@ test('rejects an aliased route receiver', async (t) => {
     ),
   )
 
-  const result = runVerifier(root)
+  const result = await runVerifier(root)
   assert.notEqual(result.status, 0)
   assert.match(result.stderr, /unsupported aliased route receiver routeAlias/)
 })
@@ -228,7 +241,7 @@ test('rejects an unresolved Express receiver binding', async (t) => {
     source.replace("import express from 'express'", "import expressRuntime from 'express'"),
   )
 
-  const result = runVerifier(root)
+  const result = await runVerifier(root)
   assert.notEqual(result.status, 0)
   assert.match(result.stderr, /source authority cannot resolve default Express binding/)
 })
@@ -243,7 +256,7 @@ test('rejects a nested dead Core mount', async (t) => {
     ),
   )
 
-  const result = runVerifier(root)
+  const result = await runVerifier(root)
   assert.notEqual(result.status, 0)
   assert.match(result.stderr, /unsupported or dead Core mount \/api\/v1\/auth -> createIdentityRouter/)
 })
@@ -258,7 +271,7 @@ test('rejects a dynamic Core mount prefix', async (t) => {
     ),
   )
 
-  const result = runVerifier(root)
+  const result = await runVerifier(root)
   assert.notEqual(result.status, 0)
   assert.match(result.stderr, /unsupported dynamic Core mount prefix in createCoreApp/)
 })
@@ -273,7 +286,7 @@ test('rejects an indirect Core mount factory', async (t) => {
     ),
   )
 
-  const result = runVerifier(root)
+  const result = await runVerifier(root)
   assert.notEqual(result.status, 0)
   assert.match(result.stderr, /unsupported indirect Core mount factory identityRouterFactory/)
 })
@@ -285,7 +298,7 @@ test('rejects a Core router factory imported from the wrong module', async (t) =
     source.replace("from './identity/router.js'", "from './identity/not-the-router.js'"),
   )
 
-  const result = runVerifier(root)
+  const result = await runVerifier(root)
   assert.notEqual(result.status, 0)
   assert.match(result.stderr, /cannot resolve Core router factory binding createIdentityRouter from \.\/identity\/router\.js/)
 })
@@ -300,9 +313,8 @@ test('ignores a type-only namespace that cannot shadow a runtime import', async 
     ),
   )
 
-  const result = runVerifier(root)
+  const result = await runVerifier(root)
   assert.equal(result.status, 0, result.stderr)
-  assert.match(result.stdout, /documentation authority: ok/)
 })
 
 test('rejects a local binding that shadows an imported Core router factory', async (t) => {
@@ -315,7 +327,7 @@ test('rejects a local binding that shadows an imported Core router factory', asy
     ),
   )
 
-  const result = runVerifier(root)
+  const result = await runVerifier(root)
   assert.notEqual(result.status, 0)
   assert.match(result.stderr, /runtime import binding createIdentityRouter from \.\/identity\/router\.js is shadowed/)
 })
@@ -330,7 +342,7 @@ test('rejects a parameter that shadows an imported Core router factory', async (
     ),
   )
 
-  const result = runVerifier(root)
+  const result = await runVerifier(root)
   assert.notEqual(result.status, 0)
   assert.match(result.stderr, /runtime import binding createIdentityRouter from \.\/identity\/router\.js is shadowed/)
 })
@@ -342,7 +354,7 @@ test('rejects a router factory returning a fresh receiver', async (t) => {
     source.replace('  return router\n}', '  return express.Router()\n}'),
   )
 
-  const result = runVerifier(root)
+  const result = await runVerifier(root)
   assert.notEqual(result.status, 0)
   assert.match(result.stderr, /factory createIdentityRouter must directly return its bound router/)
 })
@@ -354,7 +366,7 @@ test('rejects the Core app factory returning a fresh receiver', async (t) => {
     source.replace('  return app\n}', '  return express()\n}'),
   )
 
-  const result = runVerifier(root)
+  const result = await runVerifier(root)
   assert.notEqual(result.status, 0)
   assert.match(result.stderr, /factory createCoreApp must directly return its bound app/)
 })
@@ -366,7 +378,7 @@ test('rejects the Storage API router factory returning a fresh receiver', async 
     source.replace('  return router\n}', '  return express.Router()\n}'),
   )
 
-  const result = runVerifier(root)
+  const result = await runVerifier(root)
   assert.notEqual(result.status, 0)
   assert.match(result.stderr, /factory createStorageApi must directly return its bound router/)
 })
@@ -378,7 +390,7 @@ test('rejects a dead helper standing in for the Storage runtime binding', async 
     `${source.replace('const app = createStorageApiApp({', 'const app = createStorageApiAppRenamed({')}\nfunction deadStorageBinding() {\n  return createStorageApiApp({ router: createStorageApi({} as never) })\n}\n`,
   )
 
-  const result = runVerifier(root)
+  const result = await runVerifier(root)
   assert.notEqual(result.status, 0)
   assert.match(result.stderr, /Storage API runtime binding must be direct in the api command branch/)
 })
@@ -393,7 +405,7 @@ test('rejects destructured shadows in the Storage API runtime binding chain', as
     ),
   )
 
-  const result = runVerifier(root)
+  const result = await runVerifier(root)
   assert.notEqual(result.status, 0)
   assert.match(result.stderr, /runtime import binding createApiRuntime from \.\/runtime\.js is shadowed/)
   assert.match(result.stderr, /runtime import binding connectRuntimeRedis from \.\/runtime\.js is shadowed/)
@@ -408,7 +420,7 @@ test('rejects a dead helper standing in for the Storage API router mount', async
     `${source.replace('  app.use(input.router)\n', '  app.use(input.otherRouter)\n')}\nfunction deadStorageRouterMount(app: express.Express, input: { router: express.Router }) {\n  app.use(input.router)\n}\n`,
   )
 
-  const result = runVerifier(root)
+  const result = await runVerifier(root)
   assert.notEqual(result.status, 0)
   assert.match(result.stderr, /Storage API router mount must be direct in createStorageApiApp/)
 })
@@ -420,7 +432,7 @@ test('rejects retired register and password-login claims in active docs', async 
     `${source}\nCurrent API: POST /api/v1/auth/register for password login.\n`,
   )
 
-  const result = runVerifier(root)
+  const result = await runVerifier(root)
   assert.notEqual(result.status, 0)
   assert.match(result.stderr, /README\.md contains a forbidden retired API claim/)
 })
@@ -434,7 +446,7 @@ test('scans a newly tracked active document for retired claims', async (t) => {
     '# Current guide\n\nUse POST /api/v1/auth/register for password login.\n',
   )
 
-  const result = runVerifier(root)
+  const result = await runVerifier(root)
   assert.notEqual(result.status, 0)
   assert.match(result.stderr, /docs\/context\/new-current-guide\.md contains a forbidden retired API claim/)
 })
@@ -444,7 +456,7 @@ test('fails closed for a newly tracked Markdown path without a classification', 
   t.after(() => rm(root, { recursive: true, force: true }))
   await track(root, 'misc/new-guide.md', '# Unclassified guide\n')
 
-  const result = runVerifier(root)
+  const result = await runVerifier(root)
   assert.notEqual(result.status, 0)
   assert.match(result.stderr, /tracked Markdown is not classified as active or historical: misc\/new-guide\.md/)
 })
@@ -456,7 +468,7 @@ test('rejects calendar retirement dates in active documentation', async (t) => {
     `${source}\nPhysical deletion is allowed after 2026-07-27.\n`,
   )
 
-  const result = runVerifier(root)
+  const result = await runVerifier(root)
   assert.notEqual(result.status, 0)
   assert.match(result.stderr, /README\.md contains a hard-coded retirement date/)
 })
@@ -468,7 +480,7 @@ test('requires the local-first development interface in active authority docs', 
     source.replace('127.0.0.1:8080', 'localhost:9999'),
   )
 
-  const result = runVerifier(root)
+  const result = await runVerifier(root)
   assert.notEqual(result.status, 0)
   assert.match(result.stderr, /docs\/manage-services\.md is missing the local-first development interface/)
 })
@@ -483,7 +495,7 @@ test('rejects internal or operational paths exposed as public OpenAPI paths', as
     ),
   )
 
-  const result = runVerifier(root)
+  const result = await runVerifier(root)
   assert.notEqual(result.status, 0)
   assert.match(result.stderr, /OpenAPI exposes private or operational path \/api\/v1\/internal\/probe/)
 })
@@ -498,7 +510,7 @@ test('requires the storage completion parser 413 media contract', async (t) => {
     ),
   )
 
-  const result = runVerifier(root)
+  const result = await runVerifier(root)
   assert.notEqual(result.status, 0)
   assert.match(result.stderr, /storage completion 413 must document text\/html with a string schema/)
 })
@@ -513,7 +525,7 @@ test('requires the signed 64-bit maximum for upload sizes', async (t) => {
     ),
   )
 
-  const result = runVerifier(root)
+  const result = await runVerifier(root)
   assert.notEqual(result.status, 0)
   assert.match(result.stderr, /PositiveByteString must declare signed 64-bit maximum 9223372036854775807/)
 })
@@ -525,7 +537,7 @@ test('requires trimmed filename and MIME schemas with source-faithful forbidden 
     source.replace('      x-trimmed: true', '      x-trimmed: false'),
   )
 
-  const result = runVerifier(root)
+  const result = await runVerifier(root)
   assert.notEqual(result.status, 0)
   assert.match(result.stderr, /UploadFileName must require trimmed input and forbid slash, backslash, control, and DEL characters/)
 })
@@ -537,7 +549,7 @@ test('requires share passwords to use a 1024-byte UTF-8 limit', async (t) => {
     source.replaceAll('x-max-utf8-bytes: 1024', 'x-max-utf8-bytes: 1025'),
   )
 
-  const result = runVerifier(root)
+  const result = await runVerifier(root)
   assert.notEqual(result.status, 0)
   assert.match(result.stderr, /SharePassword must declare a 1024-byte UTF-8 limit/)
 })
@@ -549,7 +561,7 @@ test('rejects source drift in the upload signed-64-bit maximum', async (t) => {
     source.replace('9_223_372_036_854_775_807n', '9_223_372_036_854_775_806n'),
   )
 
-  const result = runVerifier(root)
+  const result = await runVerifier(root)
   assert.notEqual(result.status, 0)
   assert.match(result.stderr, /PositiveByteString maximum does not match upload source validator/)
 })
@@ -564,7 +576,7 @@ test('rejects source drift in the upload filename forbidden-character regex', as
     ),
   )
 
-  const result = runVerifier(root)
+  const result = await runVerifier(root)
   assert.notEqual(result.status, 0)
   assert.match(result.stderr, /UploadFileName pattern does not match upload source validator/)
 })
@@ -579,7 +591,7 @@ test('rejects source drift in the upload MIME forbidden-character regex', async 
     ),
   )
 
-  const result = runVerifier(root)
+  const result = await runVerifier(root)
   assert.notEqual(result.status, 0)
   assert.match(result.stderr, /UploadMimeType pattern does not match upload source validator/)
 })
@@ -591,7 +603,7 @@ test('fails closed when upload trim validation becomes unsupported', async (t) =
     source.replace('body.fileName !== body.fileName.trim()', 'body.fileName !== body.fileName.trimStart()'),
   )
 
-  const result = runVerifier(root)
+  const result = await runVerifier(root)
   assert.notEqual(result.status, 0)
   assert.match(result.stderr, /could not resolve upload source validator: fileName trim guard/)
 })
@@ -603,7 +615,7 @@ test('rejects source drift in the share-password UTF-8 byte ceiling', async (t) 
     source.replace('const PASSWORD_MAX_BYTES = 1024', 'const PASSWORD_MAX_BYTES = 1025'),
   )
 
-  const result = runVerifier(root)
+  const result = await runVerifier(root)
   assert.notEqual(result.status, 0)
   assert.match(result.stderr, /SharePassword byte limit does not match sharing source validator/)
 })
@@ -615,7 +627,7 @@ test('fails closed when a source validator constant is no longer statically reso
     source.replace('const PASSWORD_MAX_BYTES = 1024', 'const PASSWORD_MAX_BYTES = 512 * 2'),
   )
 
-  const result = runVerifier(root)
+  const result = await runVerifier(root)
   assert.notEqual(result.status, 0)
   assert.match(result.stderr, /could not resolve sharing source validator: PASSWORD_MAX_BYTES/)
 })
@@ -625,7 +637,7 @@ test('requires the persistent Storage parser runtime contract test', async (t) =
   t.after(() => rm(root, { recursive: true, force: true }))
   await unlink(path.join(root, 'services/storage/src/__tests__/completion-parser-contract.test.ts'))
 
-  const result = runVerifier(root)
+  const result = await runVerifier(root)
   assert.notEqual(result.status, 0)
   assert.match(result.stderr, /persistent Storage completion parser runtime contract is missing/)
 })
@@ -650,7 +662,7 @@ test('rejects a weakened Storage parser test without an oversized send and respo
       ),
   )
 
-  const result = runVerifier(root)
+  const result = await runVerifier(root)
   assert.notEqual(result.status, 0)
   assert.match(result.stderr, /persistent Storage completion parser runtime contract has weakened request or assertions/)
 })
@@ -670,7 +682,7 @@ test('rejects Storage parser assertions against an unrelated response object', a
       .replace('expect(response.text)', 'expect(otherResponse.text)'),
   )
 
-  const result = runVerifier(root)
+  const result = await runVerifier(root)
   assert.notEqual(result.status, 0)
   assert.match(result.stderr, /persistent Storage completion parser runtime contract has weakened request or assertions/)
 })
@@ -684,7 +696,7 @@ test('rejects the Storage parser contract when app factories come from the wrong
     (source) => source.replace("from '../server.js'", "from '../not-server.js'"),
   )
 
-  const result = runVerifier(root)
+  const result = await runVerifier(root)
   assert.notEqual(result.status, 0)
   assert.match(result.stderr, /persistent Storage completion parser runtime contract has unresolved imports/)
 })
@@ -701,7 +713,7 @@ test('rejects local bindings that shadow imported Storage parser test authoritie
     ),
   )
 
-  const result = runVerifier(root)
+  const result = await runVerifier(root)
   assert.notEqual(result.status, 0)
   assert.match(result.stderr, /runtime import binding request from supertest is shadowed/)
   assert.match(result.stderr, /runtime import binding createStorageApi from \.\.\/api\.js is shadowed/)
@@ -715,7 +727,7 @@ test('rejects stale Nextra 3 claims in the active frontend README', async (t) =>
     `${source}\nRetired documentation stack: Nextra 3.\n`,
   )
 
-  const result = runVerifier(root)
+  const result = await runVerifier(root)
   assert.notEqual(result.status, 0)
   assert.match(result.stderr, /frontend\/web\/README\.md contains a stale Nextra 3 claim/)
 })
@@ -728,7 +740,7 @@ test('rejects an OpenAPI lint exception broader than idempotent logout', async (
     "docs/openapi.yaml:\n  operation-4xx-response:\n    - '#/paths'\n",
   )
 
-  const result = runVerifier(root)
+  const result = await runVerifier(root)
   assert.notEqual(result.status, 0)
   assert.match(result.stderr, /Redocly lint exception must be scoped to idempotent logout/)
 })
@@ -738,7 +750,7 @@ test('fails closed when OpenAPI cannot be parsed', async (t) => {
   t.after(() => rm(root, { recursive: true, force: true }))
   await writeFile(path.join(root, 'docs/openapi.yaml'), 'openapi: [not valid\n')
 
-  const result = runVerifier(root)
+  const result = await runVerifier(root)
   assert.notEqual(result.status, 0)
   assert.match(result.stderr, /could not parse docs\/openapi\.yaml/i)
 })
@@ -748,7 +760,7 @@ test('fails closed when a referenced local authority is missing', async (t) => {
   t.after(() => rm(root, { recursive: true, force: true }))
   await unlink(path.join(root, 'manage-services.sh'))
 
-  const result = runVerifier(root)
+  const result = await runVerifier(root)
   assert.notEqual(result.status, 0)
   assert.match(result.stderr, /referenced authority path is missing: manage-services\.sh/)
 })

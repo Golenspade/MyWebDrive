@@ -4,6 +4,7 @@ set -Eeuo pipefail
 ROOT_DIR=$(cd "$(dirname "${BASH_SOURCE[0]}")/.." && pwd)
 COMPOSE_FILE="$ROOT_DIR/infrastructure/alicloud/docker-compose.core.yml"
 source "$ROOT_DIR/scripts/smoke-core-mode.sh"
+source "$ROOT_DIR/scripts/parallel-checks.sh"
 source "$ROOT_DIR/scripts/smoke-core-health.sh"
 source "$ROOT_DIR/scripts/smoke-core-artifacts.sh"
 
@@ -112,7 +113,7 @@ collect_failure_artifacts() {
 
 cleanup_compose_resources() {
   if [[ -f "$OVERRIDE_FILE" ]]; then
-    compose down --volumes --remove-orphans >/dev/null 2>&1
+    compose down --timeout 2 --volumes --remove-orphans >/dev/null 2>&1
   fi
 }
 
@@ -235,13 +236,33 @@ run_browser_gate() {
 }
 
 cat >"$OVERRIDE_FILE" <<EOF
+x-smoke-health: &smoke-health
+  start_period: 30s
+  start_interval: 500ms
 services:
   # The original Docker Hub repositories are unavailable on fresh CI runners.
   # Keep both mirrors pinned to the release Compose manifest digests.
   minio:
+    healthcheck: *smoke-health
     image: ghcr.io/l33tlamer/minio-backup@sha256:a1ea29fa28355559ef137d71fc570e508a214ec84ff8083e39bc5428980b015e
   minio-init:
     image: clickhouse/minio-mc@sha256:aead63c77f9db9107f1696fb08ecb0faeda23729cde94b0f663edf4fe09728e3
+  postgres:
+    healthcheck: *smoke-health
+  redis:
+    healthcheck: *smoke-health
+  storage-api:
+    healthcheck: *smoke-health
+  storage-worker:
+    healthcheck: *smoke-health
+  analytics-worker:
+    healthcheck: *smoke-health
+  prometheus:
+    healthcheck: *smoke-health
+  web:
+    healthcheck: *smoke-health
+  nginx:
+    healthcheck: *smoke-health
   fake-email:
     image: $FAKE_EMAIL_IMAGE
     read_only: true
@@ -257,10 +278,11 @@ services:
       - "127.0.0.1:$FAKE_EMAIL_HOST_PORT:8025"
     healthcheck:
       test: ["CMD", "node", "-e", "fetch('http://127.0.0.1:8025/healthz').then(r=>{if(!r.ok)process.exit(1)}).catch(()=>process.exit(1))"]
-      interval: 2s
+      interval: 1s
       timeout: 2s
       retries: 20
   core-api:
+    healthcheck: *smoke-health
     environment:
       NODE_ENV: development
       EMAIL_PROVIDER_URL: http://fake-email:8025
@@ -295,31 +317,26 @@ server.listen(Number(process.argv[1]), "127.0.0.1", () => server.close(() => pro
 if [[ "$SMOKE_REUSE_IMAGES" == 1 ]]; then
   smoke_validate_reuse_images
 else
-  docker build --file "$ROOT_DIR/services/core-api/Dockerfile" --tag "$CORE_IMAGE" "$ROOT_DIR"
-  docker build --file "$ROOT_DIR/services/email-provider/Dockerfile" --tag "$EMAIL_PROVIDER_IMAGE" "$ROOT_DIR"
-  docker build --file "$ROOT_DIR/services/storage/Dockerfile" --tag "$STORAGE_IMAGE" "$ROOT_DIR"
+  nginx_dir="$ROOT_DIR/infrastructure/alicloud/nginx"
   if [[ $(docker info --format '{{.OperatingSystem}}') == 'Docker Desktop' ]]; then
-    sed '1{/^# syntax=/d;}' "$ROOT_DIR/frontend/web/Dockerfile" >"$TEMP_DIR/web.Dockerfile"
-    docker build --file "$TEMP_DIR/web.Dockerfile" --tag "$WEB_IMAGE" "$ROOT_DIR"
+    # Docker Desktop 28.4 can hang exporting the narrow-context Nginx build.
+    launch_check nginx env DOCKER_BUILDKIT=0 docker build --tag "$NGINX_IMAGE" "$nginx_dir"
   else
-    docker build --file "$ROOT_DIR/frontend/web/Dockerfile" --tag "$WEB_IMAGE" "$ROOT_DIR"
+    launch_check nginx docker build --provenance=false --tag "$NGINX_IMAGE" "$nginx_dir"
   fi
-  docker build --file "$ROOT_DIR/infrastructure/alicloud/prometheus/Dockerfile" --tag "$PROMETHEUS_IMAGE" "$ROOT_DIR/infrastructure/alicloud/prometheus"
-  if [[ $(docker info --format '{{.OperatingSystem}}') == 'Docker Desktop' ]]; then
-    # Docker Desktop 28.4 on macOS can leave the BuildKit client waiting after
-    # a successful Nginx image export. The narrow-context legacy path is local-only.
-    # Removing the optional syntax directive also avoids a network-only frontend
-    # lookup; Linux CI keeps the canonical BuildKit path below.
-    sed '1{/^# syntax=/d;}' "$ROOT_DIR/infrastructure/alicloud/nginx/Dockerfile" >"$TEMP_DIR/nginx.Dockerfile"
-    DOCKER_BUILDKIT=0 docker build --file "$TEMP_DIR/nginx.Dockerfile" --tag "$NGINX_IMAGE" "$ROOT_DIR/infrastructure/alicloud/nginx"
-  else
-    docker build --provenance=false --file "$ROOT_DIR/infrastructure/alicloud/nginx/Dockerfile" --tag "$NGINX_IMAGE" "$ROOT_DIR/infrastructure/alicloud/nginx"
-  fi
-  docker build --file "$ROOT_DIR/scripts/smoke/fake-email/Dockerfile" --tag "$FAKE_EMAIL_IMAGE" "$ROOT_DIR"
+  launch_check prometheus docker build --tag "$PROMETHEUS_IMAGE" "$ROOT_DIR/infrastructure/alicloud/prometheus"
+  launch_check web docker build --file "$ROOT_DIR/frontend/web/Dockerfile" --tag "$WEB_IMAGE" "$ROOT_DIR"
+  launch_check core docker build --file "$ROOT_DIR/services/core-api/Dockerfile" --tag "$CORE_IMAGE" "$ROOT_DIR"
+  launch_check email docker build --file "$ROOT_DIR/services/email-provider/Dockerfile" --tag "$EMAIL_PROVIDER_IMAGE" "$ROOT_DIR"
+  launch_check storage docker build --file "$ROOT_DIR/services/storage/Dockerfile" --tag "$STORAGE_IMAGE" "$ROOT_DIR"
+  launch_check fake-email docker build --file "$ROOT_DIR/scripts/smoke/fake-email/Dockerfile" --tag "$FAKE_EMAIL_IMAGE" "$ROOT_DIR"
+  wait_checks
 fi
 
+printf 'core smoke +%ss: images ready\n' "$SECONDS"
 while IFS= read -r image; do
-  [[ "$(docker run --rm --entrypoint sh "$image" -c 'id -u')" != "0" ]] || fail "$image runs as root"
+  uid=$(docker run --rm --entrypoint sh "$image" -c 'id -u')
+  [[ "$uid" =~ ^[1-9][0-9]*$ ]] || fail "$image must run as a non-root user"
 done < <(smoke_required_images)
 docker run --rm --read-only --tmpfs /tmp --entrypoint node "$WEB_IMAGE" -e "process.stdout.write('web readonly ok')" >/dev/null
 
@@ -329,14 +346,10 @@ for retired in auth user metadata sharing api-gateway-node gateway; do
 done
 
 compose up -d --wait fake-email postgres redis minio
-compose up --no-deps minio-init
-compose up --no-deps core-migrate
-compose up -d --wait --no-deps core-api
-compose up -d --wait --no-deps analytics-worker
-compose up -d --wait --no-deps storage-api
-compose up -d --wait --no-deps storage-worker
-compose up -d --wait --no-deps prometheus
-compose up -d --wait --no-deps web
+launch_check minio-init compose run --rm --no-deps minio-init
+launch_check core-migrate compose run --rm --no-deps core-migrate
+wait_checks
+compose up -d --wait --no-deps core-api analytics-worker storage-api storage-worker prometheus web
 docker run --rm --network "${PROJECT}_default" --read-only \
   --tmpfs /tmp:uid=101,gid=101,mode=1777 \
   --tmpfs /var/cache/nginx:uid=101,gid=101,mode=0755 \
@@ -359,6 +372,7 @@ STORAGE_WORKER_IDENTITY=$(smoke_capture_container_identity storage-worker) || \
   fail 'storage-worker identity baseline could not be captured'
 compose exec -T core-api node -e "fetch('http://127.0.0.1:8080/version').then(async r=>{const b=await r.json();if(r.status!==200||b.gitSha!=='$GIT_SHA'||b.buildId!=='$IMAGE_TAG')process.exit(1)})"
 
+printf 'core smoke +%ss: stack ready\n' "$SECONDS"
 EMAIL="smoke-admin@example.test"
 request 202 "$TEMP_DIR/challenge.json" -H 'Content-Type: application/json' --data "{\"email\":\"$EMAIL\"}" "$BASE_URL/api/v1/auth/email/request"
 CHALLENGE_ID=$(json_get "$TEMP_DIR/challenge.json" challengeId)
@@ -482,6 +496,7 @@ else
   fail 'System Health did not become available'
 fi
 
+printf 'core smoke +%ss: API flows verified\n' "$SECONDS"
 run_browser_gate healthy
 
 compose stop prometheus
@@ -494,6 +509,7 @@ compose up -d --wait --no-deps prometheus
 smoke_wait_for_exact_availability available 60 1 fetch_system_dashboard "$TEMP_DIR/system-recovered.json" || \
   fail 'System Health did not recover to available'
 
+printf 'core smoke +%ss: browser flows and Prometheus recovery verified\n' "$SECONDS"
 # Browser upload/download/share flows add download facts after the API baseline of 3.
 # Wait until that projection stops changing, then keep the worker-stop checks relative to it.
 baseline_downloads=''
@@ -574,6 +590,7 @@ done
 request 204 "$TEMP_DIR/logout.out" --cookie "$COOKIE_JAR" -X POST "$BASE_URL/api/v1/auth/logout"
 request 401 "$TEMP_DIR/revoked.json" --cookie "$COOKIE_JAR" -X POST "$BASE_URL/api/v1/auth/refresh"
 
+printf 'core smoke +%ss: analytics verified\n' "$SECONDS"
 compose stop postgres
 wait_ready_status core-api http://127.0.0.1:8080/ready 503
 compose start postgres
@@ -604,6 +621,7 @@ wait_ready_status storage-worker http://127.0.0.1:7085/ready 200
 smoke_assert_container_identity_unchanged storage-worker "$STORAGE_WORKER_IDENTITY" || \
   fail 'storage-worker was replaced or restarted during MinIO recovery'
 
+printf 'core smoke +%ss: dependency recovery verified\n' "$SECONDS"
 compose logs --no-color >"$TEMP_DIR/compose.log"
 for sensitive in "$EMAIL" "$OTP" "$CHALLENGE_ID" "$ACCESS_INITIAL" "$ACCESS" "$REFRESH_INITIAL" "$REFRESH_ROTATED" "$UPLOAD_GRANT" "$PRIVATE_GRANT" "$SHARE_TOKEN" "$SHARE_GRANT" "$PUBLIC_GRANT" "$PENDING_GRANT" "$UNKNOWN_GRANT"; do
   [[ -n "$sensitive" ]] || fail 'sensitive scan input is empty'
