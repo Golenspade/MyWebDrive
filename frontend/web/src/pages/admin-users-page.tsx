@@ -41,6 +41,8 @@ export function AdminUsersPage() {
   const [page, setPage] = useState(1)
   const [data, setData] = useState<UsersResp>({ items: [], page: 1, pageSize: 10, total: 0 })
   const [pool, setPool] = useState<QuotaPoolPlan | null>(null)
+  const [poolFailed, setPoolFailed] = useState(false)
+  const poolRequestId = useRef(0)
   const [error, setError] = useState('')
   const [quotaUserId, setQuotaUserId] = useState<string | null>(null)
   const [quotaInput, setQuotaInput] = useState('')
@@ -52,13 +54,9 @@ export function AdminUsersPage() {
     const current = ++requestId.current
     setError('')
     try {
-      const [users, plan] = await Promise.all([
-        adminApi.listUsers({ q: query, page, pageSize: 10 }),
-        adminApi.previewQuotaPool(),
-      ])
+      const users = await adminApi.listUsers({ q: query, page, pageSize: 10 })
       if (current !== requestId.current) return
       setData(users)
-      setPool(plan)
     } catch (loadError) {
       if (current !== requestId.current) return
       setError(loadError instanceof Error ? loadError.message : '用户列表加载失败')
@@ -71,11 +69,33 @@ export function AdminUsersPage() {
     void load()
   }, [load])
 
+  const loadPool = useCallback(async () => {
+    const current = ++poolRequestId.current
+    setPoolFailed(false)
+    try {
+      const plan = await adminApi.previewQuotaPool()
+      if (current === poolRequestId.current) setPool(plan)
+    } catch {
+      if (current !== poolRequestId.current) return
+      setPool(null)
+      setPoolFailed(true)
+    }
+  }, [])
+
+  useEffect(() => {
+    void loadPool()
+  }, [loadPool])
+
+  function refresh() {
+    void loadPool()
+    void loadRef.current()
+  }
+
   async function changeRole(id: string, nextRole: Role) {
     if (!canManage) return
     try {
       await adminApi.setRole(id, nextRole)
-      await loadRef.current()
+      refresh()
     } catch (roleError) {
       setError(roleError instanceof Error ? roleError.message : '修改角色失败')
     }
@@ -85,7 +105,7 @@ export function AdminUsersPage() {
     if (!canManage) return
     try {
       setPool(await adminApi.rebalanceQuotaPool())
-      await loadRef.current()
+      refresh()
     } catch (rebalanceError) {
       setError(rebalanceError instanceof Error ? rebalanceError.message : '自动分配失败')
     }
@@ -101,7 +121,7 @@ export function AdminUsersPage() {
     try {
       await adminApi.setQuota(quotaUserId, limitBytes)
       setQuotaUserId(null)
-      await loadRef.current()
+      refresh()
     } catch (quotaError) {
       setError(
         quotaError instanceof ApiError && quotaError.status === 409
@@ -117,12 +137,7 @@ export function AdminUsersPage() {
     <div className="space-y-6">
       <div className="flex items-center justify-between">
         <h1 className="text-2xl font-semibold">用户管理</h1>
-        <Button
-          variant="outline"
-          onClick={() => {
-            void load()
-          }}
-        >
+        <Button variant="outline" onClick={refresh}>
           刷新
         </Button>
       </div>
@@ -148,7 +163,11 @@ export function AdminUsersPage() {
           </div>
         </CardHeader>
         <CardContent>
-          {pool ? (
+          {poolFailed ? (
+            <p role="alert" className="text-sm text-destructive">
+              存储池预览加载失败，请刷新重试
+            </p>
+          ) : pool ? (
             <Table aria-label="存储池分配">
               <TableHeader>
                 <TableRow>

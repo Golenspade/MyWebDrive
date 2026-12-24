@@ -55,6 +55,42 @@ function user(id: string, email: string): UsersResp['items'][number] {
 }
 
 describe('AdminUsersPage search', () => {
+  test('keeps user links available while the pool is pending and after it fails', async () => {
+    useAuthStore.setState({ role: 'admin' })
+    vi.mocked(adminApi.listUsers).mockResolvedValue({
+      items: [user('user-ada', 'ada@example.com')],
+      page: 1,
+      pageSize: 10,
+      total: 1,
+    })
+    let rejectPool!: (error: Error) => void
+    vi.mocked(adminApi.previewQuotaPool).mockImplementationOnce(
+      () =>
+        new Promise((_, reject) => {
+          rejectPool = reject
+        }),
+    )
+    container = document.createElement('div')
+    document.body.appendChild(container)
+    root = createRoot(container)
+    await act(async () => {
+      root?.render(
+        <MemoryRouter>
+          <AdminUsersPage />
+        </MemoryRouter>,
+      )
+    })
+
+    const link = 'a[href="/admin/users/user-ada"]'
+    expect(container.textContent).toContain('正在读取存储池')
+    expect(container.querySelector(link)?.textContent).toBe('ada@example.com')
+    await act(async () => {
+      rejectPool(new Error('pool unavailable'))
+    })
+    expect(container.textContent).toContain('存储池预览加载失败')
+    expect(container.querySelector(link)?.textContent).toBe('ada@example.com')
+  })
+
   test('searches from page 1 after paging forward', async () => {
     useAuthStore.setState({ role: 'admin' })
     vi.mocked(adminApi.previewQuotaPool).mockResolvedValue({
