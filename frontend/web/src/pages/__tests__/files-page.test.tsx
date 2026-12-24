@@ -107,7 +107,9 @@ describe('FilesPage', () => {
 
     await renderPage()
     const folderButton = (name: string) =>
-      Array.from(container?.querySelectorAll('button') ?? []).find((item) => item.textContent === name)
+      Array.from(container?.querySelectorAll('button') ?? []).find(
+        (item) => item.textContent === name,
+      )
     const treeItem = (name: string) =>
       Array.from(container?.querySelectorAll('[role="treeitem"]') ?? []).find(
         (item) => item.textContent?.replace('›', '').trim() === name,
@@ -151,9 +153,13 @@ describe('FilesPage', () => {
 
     await renderPage()
     const folderButton = (name: string) =>
-      Array.from(container?.querySelectorAll('button') ?? []).find((item) => item.textContent === name)
+      Array.from(container?.querySelectorAll('button') ?? []).find(
+        (item) => item.textContent === name,
+      )
     const downloadButtons = () =>
-      Array.from(container?.querySelectorAll('button') ?? []).filter((item) => item.textContent === '下载')
+      Array.from(container?.querySelectorAll('button') ?? []).filter(
+        (item) => item.textContent === '下载',
+      )
 
     expect(container?.textContent).toContain('root.txt')
     expect(downloadButtons()).toHaveLength(1)
@@ -187,9 +193,13 @@ describe('FilesPage', () => {
 
     await renderPage()
     const folderButton = (name: string) =>
-      Array.from(container?.querySelectorAll('button') ?? []).find((item) => item.textContent === name)
+      Array.from(container?.querySelectorAll('button') ?? []).find(
+        (item) => item.textContent === name,
+      )
     const downloadButtons = () =>
-      Array.from(container?.querySelectorAll('button') ?? []).filter((item) => item.textContent === '下载')
+      Array.from(container?.querySelectorAll('button') ?? []).filter(
+        (item) => item.textContent === '下载',
+      )
 
     expect(container?.textContent).toContain('root.txt')
 
@@ -382,7 +392,9 @@ describe('FilesPage', () => {
 
     await renderPage()
     const folderButton = (name: string) =>
-      Array.from(container?.querySelectorAll('button') ?? []).find((item) => item.textContent === name)
+      Array.from(container?.querySelectorAll('button') ?? []).find(
+        (item) => item.textContent === name,
+      )
     expect(folderButton('资料 B')).toBeTruthy()
 
     const input = container?.querySelector('input[type="file"]') as HTMLInputElement | null
@@ -435,7 +447,9 @@ describe('FilesPage', () => {
 
     await renderPage()
     const folderButton = (name: string) =>
-      Array.from(container?.querySelectorAll('button') ?? []).find((item) => item.textContent === name)
+      Array.from(container?.querySelectorAll('button') ?? []).find(
+        (item) => item.textContent === name,
+      )
     expect(folderButton('资料 A')).toBeTruthy()
 
     await act(async () => {
@@ -447,4 +461,3 @@ describe('FilesPage', () => {
     expect(tree?.textContent).toContain('子目录')
   })
 })
-

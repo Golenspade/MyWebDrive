@@ -76,10 +76,11 @@ export function FilesPage() {
     setLoading(true)
     setError('')
     try {
+      const listing = filesApi.listAll({ parentId: nextParent })
       const [list, quotaBalance, root] = await Promise.all([
-        filesApi.listAll({ parentId: nextParent }),
+        listing,
         filesApi.quota(),
-        filesApi.listAll({ parentId: null }),
+        nextParent === null ? listing : filesApi.listAll({ parentId: null }),
       ])
       if (current !== requestId.current) return
       setItems(list)
@@ -152,7 +153,6 @@ export function FilesPage() {
       upsertUpload({ id, fileName: file.name, progress: 100, status: 'done', error: null })
       toast('上传完成', { description: file.name })
       setSelected([])
-      await load(parentIdRef.current)
     } catch (uploadError) {
       const message = uploadError instanceof Error ? uploadError.message : '上传失败'
       upsertUpload({ id, fileName: file.name, progress: 0, status: 'error', error: message })

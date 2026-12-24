@@ -9,9 +9,8 @@ import { AdminNotificationsPage } from '../admin-notifications-page'
 Object.assign(globalThis, { IS_REACT_ACT_ENVIRONMENT: true })
 
 vi.mock('@/lib/api/notifications', async () => {
-  const actual = await vi.importActual<typeof import('@/lib/api/notifications')>(
-    '@/lib/api/notifications',
-  )
+  const actual =
+    await vi.importActual<typeof import('@/lib/api/notifications')>('@/lib/api/notifications')
   return {
     ...actual,
     notificationsApi: {
@@ -77,7 +76,9 @@ describe('AdminNotificationsPage', () => {
       }
     })
     vi.mocked(notificationsApi.listAll).mockResolvedValue([
-      ...Array.from({ length: 20 }, (_, index) => notification(`n-${index + 1}`, `通知 ${index + 1}`)),
+      ...Array.from({ length: 20 }, (_, index) =>
+        notification(`n-${index + 1}`, `通知 ${index + 1}`),
+      ),
       notification('n-21', '第二页通知'),
     ])
 
@@ -115,7 +116,11 @@ describe('AdminNotificationsPage', () => {
     vi.mocked(notificationsApi.listAll).mockResolvedValue([notification('n-1', '未读通知', true)])
     vi.stubGlobal(
       'fetch',
-      vi.fn().mockResolvedValue(new Response(JSON.stringify({ error: 'stream unavailable' }), { status: 503 })),
+      vi
+        .fn()
+        .mockResolvedValue(
+          new Response(JSON.stringify({ error: 'stream unavailable' }), { status: 503 }),
+        ),
     )
 
     await renderPage()

@@ -134,6 +134,7 @@ describe('FileDetailPage stale load', () => {
       return { items: [] }
     })
     vi.mocked(filesApi.createShare).mockResolvedValue({
+      id: 'created-share',
       token: 'secret-a',
       expiresAt: null,
       maxDownloads: null,
@@ -211,6 +212,7 @@ describe('FileDetailPage stale load', () => {
         new Promise((resolve) => {
           finishCreate = () =>
             resolve({
+              id: 'created-share',
               token: 'secret-a',
               expiresAt: null,
               maxDownloads: null,

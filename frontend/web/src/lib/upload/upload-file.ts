@@ -33,8 +33,7 @@ export async function waitUntilVisible(
   for (let attempt = 0; attempt < VISIBILITY_POLL_ATTEMPTS; attempt += 1) {
     const files = await filesApi.listAll({ parentId: parentId ?? null })
     const visible = files.find(
-      (item) =>
-        item.name === fileName && item.currentVersion !== null && !existingIds.has(item.id),
+      (item) => item.name === fileName && item.currentVersion !== null && !existingIds.has(item.id),
     )
     if (visible) return visible
     await new Promise((resolve) => setTimeout(resolve, VISIBILITY_POLL_INTERVAL_MS))

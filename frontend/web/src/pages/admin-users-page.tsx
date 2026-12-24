@@ -6,6 +6,7 @@ import { Card, CardContent, CardHeader, CardTitle } from '@/components/ui/card'
 import {
   Dialog,
   DialogContent,
+  DialogDescription,
   DialogFooter,
   DialogHeader,
   DialogTitle,
@@ -288,6 +289,9 @@ export function AdminUsersPage() {
         <DialogContent>
           <DialogHeader>
             <DialogTitle>调整配额</DialogTitle>
+            <DialogDescription className="break-all text-sm text-muted-foreground">
+              用户：{data.items.find((user) => user.id === quotaUserId)?.email ?? quotaUserId}
+            </DialogDescription>
           </DialogHeader>
           <div className="space-y-2">
             <Label htmlFor="quota-input">新限额，例如 10GB</Label>

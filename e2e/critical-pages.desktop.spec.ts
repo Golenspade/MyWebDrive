@@ -1,3 +1,4 @@
+import { readFile } from 'node:fs/promises'
 import { test, expect } from './fixtures'
 import { AdminOperationsPage } from './pages/admin-operations-page'
 import { DashboardPage } from './pages/dashboard-page'
@@ -77,6 +78,8 @@ test('@healthy signed-in user can upload and download a file', async ({ page }, 
     destination: /\/files$/,
   })
   await expect(page.getByRole('heading', { level: 3, name: '我的文件' })).toBeVisible()
+  await page.goto('/admin/users')
+  await expect(page).toHaveURL(/\/files$/)
   const fileName = `e2e-upload-${testInfo.retry}.txt`
   await page.locator('input[type="file"]').setInputFiles({
     name: fileName,
@@ -85,13 +88,25 @@ test('@healthy signed-in user can upload and download a file', async ({ page }, 
   })
   await page.getByRole('button', { name: '开始上传' }).click()
   await expect(page.getByRole('link', { name: fileName })).toBeVisible({ timeout: 30_000 })
+  await page.getByRole('link', { name: fileName }).click()
+  const replacement = Buffer.from('second version with different bytes')
+  await page.locator('input[type="file"]').setInputFiles({
+    name: fileName,
+    mimeType: 'text/plain',
+    buffer: replacement,
+  })
+  await page.getByRole('button', { name: '上传新版本' }).click()
+  await expect(page.getByText('v2', { exact: true })).toBeVisible({ timeout: 30_000 })
+  await expect(page.getByText('v1', { exact: true })).toBeVisible()
+  await page.getByRole('link', { name: '返回文件列表' }).click()
   const downloadPromise = page.waitForEvent('download')
   await page.getByRole('button', { name: '下载' }).click()
   const download = await downloadPromise
   expect(download.suggestedFilename()).toBe(fileName)
+  expect(await readFile(await download.path())).toEqual(replacement)
 })
 
-test('@healthy share link opens and accepts a password', async ({ page, context }, testInfo) => {
+test('@healthy guest downloads with the right password only until revocation', async ({ page, browser }, testInfo) => {
   test.setTimeout(90_000)
   const email = retryScopedEmail('browser-healthy-share@example.test', testInfo.retry)
   const signIn = new SignInPage(page)
@@ -116,14 +131,28 @@ test('@healthy share link opens and accepts a password', async ({ page, context 
   await expect(shareLink).toBeVisible()
   const href = (await shareLink.textContent())?.replace('分享链接：', '').trim()
   expect(href).toMatch(/\/s\//)
-  const sharePage = await context.newPage()
+  const sharePage = await browser.newPage()
   await sharePage.goto(href ?? '')
   await sharePage.getByRole('button', { name: '下载文件' }).click()
   await expect(sharePage.getByLabel('分享密码')).toBeVisible()
+  const submit = sharePage.getByRole('button', { name: '提交密码并下载' })
+  const expectDenied = async () => {
+    const response = sharePage.waitForResponse('**/download-ticket')
+    await submit.click()
+    expect((await response).status()).toBe(404)
+    await expect(sharePage.getByText('share unavailable')).toBeVisible()
+  }
+  await sharePage.getByLabel('分享密码').fill('wrong-password')
+  await expectDenied()
   await sharePage.getByLabel('分享密码').fill('share-secret')
   const downloadPromise = sharePage.waitForEvent('download')
-  await sharePage.getByRole('button', { name: '提交密码并下载' }).click()
+  await submit.click()
   const download = await downloadPromise
   expect(download.suggestedFilename()).toBe(fileName)
+  expect(await readFile(await download.path(), 'utf8')).toBe('mywebdrive e2e share')
+  await page.getByRole('button', { name: '撤销分享' }).click()
+  await expect(page.getByText(/已撤销/)).toBeVisible()
+  await expect(shareLink).toHaveCount(0)
+  await expectDenied()
   await sharePage.close()
 })

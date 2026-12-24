@@ -40,7 +40,10 @@ export function SharePage() {
     setBusy(true)
     setError('')
     try {
-      const ticket = await shareDownloadApi.ticket(startedToken, withPassword ? password : undefined)
+      const ticket = await shareDownloadApi.ticket(
+        startedToken,
+        withPassword ? password : undefined,
+      )
       if (
         current !== requestId.current ||
         tokenRef.current !== startedToken ||

@@ -102,7 +102,9 @@ describe('full list collection', () => {
       const page = url.searchParams.get('page')
       if (page === '2') {
         return json({
-          items: [{ id: 'n-2', title: '第二页通知', severity: 'info', unread: true, createdAt: '' }],
+          items: [
+            { id: 'n-2', title: '第二页通知', severity: 'info', unread: true, createdAt: '' },
+          ],
           page: 2,
           pageSize: 100,
           total: 2,

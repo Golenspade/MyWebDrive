@@ -118,12 +118,14 @@ integration('share and publication management', () => {
 
     expect(created.status).toBe(201)
     expect(created.body).toEqual({
+      id: expect.any(String),
       token: expect.stringMatching(/^[A-Za-z0-9_-]{43}$/),
       expiresAt,
       maxDownloads: 3,
     })
     expect(Buffer.from(created.body.token, 'base64url')).toHaveLength(32)
     const stored = await prisma.share.findFirstOrThrow()
+    expect(created.body.id).toBe(stored.id)
     expect(stored.token).toBe(
       createHash('sha256').update(created.body.token, 'utf8').digest('hex'),
     )

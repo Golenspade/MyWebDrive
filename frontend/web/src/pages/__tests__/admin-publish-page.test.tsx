@@ -87,8 +87,7 @@ describe('AdminPublishPage load more', () => {
     vi.mocked(filesApi.list).mockImplementation(async ({ cursor } = {}) => {
       if (cursor === 'cursor-2') {
         return new Promise((resolve) => {
-          finishMore = () =>
-            resolve({ items: [file('file-2', 'beta.txt')], nextCursor: null })
+          finishMore = () => resolve({ items: [file('file-2', 'beta.txt')], nextCursor: null })
         })
       }
       return { items: [file('file-1', 'alpha.txt')], nextCursor: 'cursor-2' }

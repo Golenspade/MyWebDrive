@@ -11,7 +11,7 @@ import { filesApi, type FileVersion, type Share } from '@/lib/api/files'
 import { formatBytes } from '@/lib/format-bytes'
 import { uploadFile } from '@/lib/upload/upload-file'
 
-const createdShareTokens = new Map<string, string>()
+const createdShareTokens = new Map<string, { id: string; token: string }>()
 const creatingShareFileIds = new Set<string>()
 const uploadingVersionFileIds = new Set<string>()
 const fileDetailListeners = new Set<(fileId: string) => void>()
@@ -58,7 +58,7 @@ export function FileDetailPage() {
     setVersions([])
     setShares([])
     setPassword('')
-    setCreatedToken(createdShareTokens.get(fileId) ?? null)
+    setCreatedToken(createdShareTokens.get(fileId)?.token ?? null)
     setError('')
     setReplacement([])
     setUploadingVersion(uploadingVersionFileIds.has(fileId))
@@ -77,7 +77,7 @@ export function FileDetailPage() {
       creatingShareRef.current = creating
       setUploadingVersion(uploading)
       setCreatingShare(creating)
-      setCreatedToken(createdShareTokens.get(changedFileId) ?? null)
+      setCreatedToken(createdShareTokens.get(changedFileId)?.token ?? null)
       if (!uploading && !creating) void load()
     }
     fileDetailListeners.add(sync)
@@ -94,7 +94,7 @@ export function FileDetailPage() {
     setCreatingShare(true)
     try {
       const created = await filesApi.createShare(startedFileId, password ? { password } : {})
-      createdShareTokens.set(startedFileId, created.token)
+      createdShareTokens.set(startedFileId, created)
       if (fileIdRef.current !== startedFileId) {
         toast('分享已创建', { description: '请回到原文件复制一次性链接' })
         return
@@ -122,8 +122,10 @@ export function FileDetailPage() {
     const startedFileId = fileId
     try {
       await filesApi.revokeShare(shareId)
-      if (fileIdRef.current !== startedFileId) return
-      await load()
+      if (createdShareTokens.get(startedFileId)?.id === shareId) {
+        createdShareTokens.delete(startedFileId)
+      }
+      notifyFileDetailListeners(startedFileId)
     } catch (revokeError) {
       if (fileIdRef.current !== startedFileId) return
       const message = revokeError instanceof Error ? revokeError.message : '撤销分享失败'

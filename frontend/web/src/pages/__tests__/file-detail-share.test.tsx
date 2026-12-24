@@ -44,6 +44,7 @@ describe('FileDetailPage create share', () => {
         new Promise((resolve) => {
           finishCreate = () =>
             resolve({
+              id: 'created-share',
               token: 'secret-a',
               expiresAt: null,
               maxDownloads: null,
@@ -88,6 +89,7 @@ describe('FileDetailPage create share', () => {
         new Promise((resolve) => {
           finishCreate = () =>
             resolve({
+              id: 'created-share',
               token: 'secret-a',
               expiresAt: null,
               maxDownloads: null,
@@ -157,6 +159,7 @@ describe('FileDetailPage create share', () => {
     vi.mocked(filesApi.listAllVersions).mockResolvedValue([])
     vi.mocked(filesApi.listShares).mockResolvedValue({ items: [] })
     vi.mocked(filesApi.createShare).mockResolvedValue({
+      id: 'created-share',
       token: 'secret-list',
       expiresAt: null,
       maxDownloads: null,
@@ -229,6 +232,7 @@ describe('FileDetailPage create share', () => {
         new Promise((resolve) => {
           finishCreate = () =>
             resolve({
+              id: 'created-share',
               token: 'secret-reentry',
               expiresAt: null,
               maxDownloads: null,
@@ -326,6 +330,7 @@ describe('FileDetailPage create share', () => {
           finishCreate = () => {
             shareCreated = true
             resolve({
+              id: 'created-share',
               token: 'secret-finish',
               expiresAt: null,
               maxDownloads: null,

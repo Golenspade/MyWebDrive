@@ -52,6 +52,7 @@ export type Share = {
 }
 
 export type CreatedShare = {
+  id: string
   token: string
   expiresAt: string | null
   maxDownloads: number | null

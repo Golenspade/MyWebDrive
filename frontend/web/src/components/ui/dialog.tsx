@@ -5,6 +5,7 @@ import type { ComponentProps, HTMLAttributes } from 'react'
 import { cn } from '@/lib/utils'
 
 export const Dialog = DialogPrimitive.Root
+export const DialogDescription = DialogPrimitive.Description
 export const DialogTrigger = DialogPrimitive.Trigger
 export const DialogClose = DialogPrimitive.Close
 
